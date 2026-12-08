@@ -1,7 +1,4 @@
-```bash
-BeebEmMint
-```
-**by mjd** 
+## BeebEmMint **by mjd** 
 
 BeebEmMint is a native Linux Mint port of **BeebEm 4.23**, the BBC Micro and BBC Master Series emulator. The port uses Qt 6 and SDL3 to bring BeebEm’s familiar menus, hardware controls, and debugger to the Linux Mint. X11 is the primary target, with Wayland support also available.
 
