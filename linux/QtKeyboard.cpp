@@ -306,7 +306,10 @@ bool QtKeyboard::Handle(const QKeyEvent& event, bool down)
         if (binding.row == -2 && !disableBreak) {
             if (SpeechStarted) SpeechStart();
             Init6502Core();
-            if (TubeType == TubeDevice::Master512CoPro) {
+            if (TubeType == TubeDevice::Acorn65C02) {
+                // Restart the parasite and clear the Tube link along with the host.
+                Init65C02Core();
+            } else if (TubeType == TubeDevice::Master512CoPro) {
                 RTCSetBootFilingSystem(-1);
                 R1Status = 0;
                 ResetTube();
