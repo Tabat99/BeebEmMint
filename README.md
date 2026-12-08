@@ -29,8 +29,11 @@ You can also import later through **File > Import > Import BeebEm Folder…**, o
 <a href="BeebEmMint-05.png"><img src="BeebEmMint-05.png" alt="Command line options" width="760"></a>
 
 - **Keyboard and clipboard options.** Swap selected characters for games, enable right-click paste, or copy text by dragging a selection. The mouse clipboard actions are optional and support confirmation. These are disabled by default but can be enabled under Edit menu.
+
 <a href="BeebEmMint-03.png"><img src="BeebEmMint-03.png" alt="New mouse copy/paste options" width="360"></a>
+
 Also (for those Repton players) an option for swap the keyboard apostrophe and colon keys under Options.
+
 <a href="BeebEmMint-04.png"><img src="BeebEmMint-04.png" alt="Key remap" width="360"></a>
 
 - **Linux packaging.** Build an AppImage, a Debian package, or both using the included installer builder.
