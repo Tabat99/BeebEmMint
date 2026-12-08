@@ -16,7 +16,7 @@ One large distinction between BeebEm and BeebEmMint is that BeebEmMint ships wit
 
 You can also import later through **File > Import > Import BeebEm Folder…**, or use the same menu to import individual ROM, disc, and tape images.
 
-<a href="BeebEmMint-02.png"><img src="BeebEmMint-02.png" alt="Import options" width="760"></a>
+<a href="BeebEmMint-02.png"><img src="BeebEmMint-02.png" alt="Import options" width="360"></a>
 
 
 ## What BeebEmMint adds
@@ -29,8 +29,8 @@ You can also import later through **File > Import > Import BeebEm Folder…**, o
 <a href="BeebEmMint-05.png"><img src="BeebEmMint-05.png" alt="Command line options" width="760"></a>
 
 - **Keyboard and clipboard options.** Swap selected characters for games, enable right-click paste, or copy text by dragging a selection. The mouse clipboard actions are optional and support confirmation. These are disabled by default but can be enabled under Edit menu. Also (for those Repton players) an option for swap the keyboard apostrophe and colon keys under Options.
-<a href="BeebEmMint-03.png"><img src="BeebEmMint-03.png" alt="New mouse copy/paste options" width="760"></a>
-<a href="BeebEmMint-04.png"><img src="BeebEmMint-04.png" alt="Key remap" width="760"></a>
+<a href="BeebEmMint-03.png"><img src="BeebEmMint-03.png" alt="New mouse copy/paste options" width="360"></a>
+<a href="BeebEmMint-04.png"><img src="BeebEmMint-04.png" alt="Key remap" width="360"></a>
 
 - **Linux packaging.** Build an AppImage, a Debian package, or both using the included installer builder.
 
