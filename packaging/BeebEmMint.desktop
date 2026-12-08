@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=BeebEmMint
+Comment=BBC Micro and Master Series emulator
+Exec=BeebEmMintQt %f
+Icon=BeebEmMint
+Terminal=false
+Categories=Game;Emulator;

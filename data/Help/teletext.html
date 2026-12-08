@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title>BeebEm - BBC Micro and Master Series Emulator</title>
+    <meta http-equiv="Content-Type" content="text/html;charset=us-ascii">
+    <link rel="stylesheet" href="style.css">
+  </head>
+
+  <body>
+    <header>
+      <div class="title">
+        <div class="logo">
+          <img src="beeb.gif" alt="BBC Micro" width="48" height="48">
+        </div>
+        <h1>
+          BeebEm - BBC Micro and Master Series Emulator
+        </h1>
+        <div class="logo">
+          <img src="beeb.gif" alt="BBC Micro" width="48" height="48">
+        </div>
+      </div>
+
+      <nav>
+        <div>
+          <a href="index.html">Home</a>
+        </div>
+        <div>
+          <a href="contents.html">Help Contents</a>
+        </div>
+        <div>
+          <a href="http://www.mkw.me.uk/beebem/software.html">Download Software</a>
+        </div>
+          <div>
+          <a href="http://www.mkw.me.uk/beebem/index.html">BeebEm Website</a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <h1>Acorn Teletext Adapter</h1>
+
+      <p>
+        BeebEm emulates the Acorn ANE01 Teletext Adapter. It can be used in
+        two ways: either by loading files containing captured teletext signals,
+        or by connecting to packet servers providing real-time teletext signals.
+      </p>
+
+      <p>
+        The ATS-3.0-1.rom must be added to the ROM configuration and
+        <span class="ui">Hardware &rarr; Teletext Adapter On/Off</span> enabled.
+      </p>
+
+      <p>
+        Use the <span class="ui">Hardware &rarr; Select Teletext Data
+        Source</span> menu item to select the capture files or packet server to
+        use as source data for the teletext adapter.
+      </p>
+
+      <h2>Capture Files</h2>
+
+      <p>
+        By default, teletext capture files named
+        <span class="file">txt0.dat</span>, <span class="file">txt1.dat</span>,
+        <span class="file">txt2.dat</span>, and <span class="file">txt3.dat</span>,
+        are read from your <span class="file">DiscIms</span> folder when
+        <span class="ui">Capture Files</span> is selected as the source. Use the
+        <span class="ui">Browse</span> buttons to select the files to use for each
+        channel.
+      </p>
+
+      <p>
+        You can download some sample teletext data from
+        <a href="http://www.g7jjf.com/teletext.htm">Jon Welch's website</a>.
+      </p>
+
+      <figure>
+        <img src="teletext-files.png" alt="Beebem Teletext Adapter dialog box" width="520" height="229">
+      </figure>
+
+      <h2>Packet Server</h2>
+
+      <p>
+        Real-time teletext packet input is supported using a simple TCP stream
+        interface. You can use <a href="https://github.com/peterkvt80/vbit2">VBIT2</a>
+        to set up a teletext packet server. By default BeebEm will attempt four
+        connections to ports 19761 to 19764 on the host PC (IP address 127.0.0.1)
+        for the four tuner presets respectively. There's a helpful guide for
+        setting this up at <a
+        href="https://zxnet.co.uk/teletext/emulators/">zxnet.co.uk</a>.
+      </p>
+
+      <p>
+        Alternative IP addresses and ports can be set by changing the source to
+        <span class="ui">TCP/IP</span>.
+      </p>
+
+      <figure>
+        <img src="teletext-ip.png" alt="Beebem Teletext Adapter dialog box" width="520" height="229">
+      </figure>
+    </main>
+
+    <footer>
+      <p>Copyright &copy; 2026 BeebEm contributors</p>
+    </footer>
+  </body>
+</html>

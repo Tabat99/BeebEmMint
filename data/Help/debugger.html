@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title>BeebEm - BBC Micro and Master Series Emulator</title>
+    <meta http-equiv="Content-Type" content="text/html;charset=us-ascii">
+    <link rel="stylesheet" href="style.css">
+  </head>
+
+  <body>
+    <header>
+      <div class="title">
+        <div class="logo">
+          <img src="beeb.gif" alt="BBC Micro" width="48" height="48">
+        </div>
+        <h1>
+          BeebEm - BBC Micro and Master Series Emulator
+        </h1>
+        <div class="logo">
+          <img src="beeb.gif" alt="BBC Micro" width="48" height="48">
+        </div>
+      </div>
+
+      <nav>
+        <div>
+          <a href="index.html">Home</a>
+        </div>
+        <div>
+          <a href="contents.html">Help Contents</a>
+        </div>
+        <div>
+          <a href="http://www.mkw.me.uk/beebem/software.html">Download Software</a>
+        </div>
+          <div>
+          <a href="http://www.mkw.me.uk/beebem/index.html">BeebEm Website</a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <h1>Built in Debugger</h1>
+
+      <p>
+        The Debugger is a 6502/Z80/ARM disassembler and monitoring tool. When
+        the debug window is first opened it leaves BeebEm running. It's best to
+        leave the <span class="ui">Freeze when inactive</span> option switched
+        off (which happens automatically when you open the Debugger window)
+        otherwise BeebEm will only run when you bring the main window to the
+        front.
+      </p>
+
+      <p>
+        The Debugger provides the following controls:
+      </p>
+
+      <table>
+        <tr>
+          <th>Control</th>
+          <th>Description</th>
+        </tr>
+
+        <tr>
+          <td><span class="ui">Break</span></td>
+          <td>
+            Stops BeebEm running. If currently executing in the OS or ROM area
+            and OS/ROM debug is not enabled then BeebEm will only stop when
+            execution moves out of the OS/ROM. When execution stops the
+            current instruction is displayed
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="ui">Continue</span> / <span class="ui">Cancel</span></td>
+          <td>Starts BeebEm running</td>
+        </tr>
+
+        <tr>
+          <td><span class="ui">Trace</span></td>
+          <td>Shows accesses to the various bits of hardware</td>
+        </tr>
+
+        <tr>
+          <td><span class="ui">Break</span></td>
+          <td>Breaks execution when the hardware is accessed</td>
+        </tr>
+
+        <tr>
+          <td><span class="ui">BRK instruction</span></td>
+          <td>Breaks when the BRK instruction is executed</td>
+        </tr>
+
+        <tr>
+          <td><span class="ui">Attach to Host</span></td>
+          <td>Debugs the host processor</td>
+        </tr>
+
+        <tr>
+          <td><span class="ui">Attach to Parasite</span></td>
+          <td>Debugs the Tube second processor</td>
+        </tr>
+
+        <tr>
+          <td><span class="ui">Attach to ROM</span></td>
+          <td>Debugs the ROM code (addresses 8000-BFFF)</td>
+        </tr>
+
+        <tr>
+          <td><span class="ui">Attach to OS</span></td>
+          <td>Debugs the OS code (addresses C000-FFFF)</td>
+        </tr>
+
+        <tr>
+          <td><span class="ui">Breakpoints</span></td>
+          <td>
+            Breaks execution when the address hits one of the configured
+            breakpoints
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="ui">Watches</span></td>
+          <td>Shows contents of configured memory locations</td>
+        </tr>
+
+        <tr>
+          <td><span class="ui">Execute Command</span></td>
+          <td>Runs the debug command entered into the command box</td>
+        </tr>
+      </table>
+
+      <p>
+        The disassembler shows the following information:
+      </p>
+
+      <blockquote>
+        <b>Address OPCodes Instruction A X Y SR Flags</b>
+      </blockquote>
+
+      <p>
+        Parasite instructions are shifted right so it's easier to follow both
+        host and parasite when debugging tube code.
+      </p>
+
+      <h2>Debugger Commands</h2>
+
+      <p>
+        Parameters in <span class="cmd">[]</span> are optional.
+        <span class="cmd">p</span> can be specified in some commands to specify
+        the parasite (Tube) processor. Labels (preceded by a
+        "<span class="cmd">.</span>") may be used in place of addresses.
+      </p>
+
+      <table class="syntax">
+        <tr>
+          <th>Command</th>
+          <th>Aliases</th>
+          <th>Description</th>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">breakpoint &lt;start&gt;[-&lt;end&gt;] [&lt;name&gt;]</span></td>
+          <td><span class="cmd">b</span>, <span class="cmd">bp</span></td>
+          <td>
+            Set or clear a breakpoint or break range. The breakpoint can be
+            given a name, which defaults to the label for the start address
+            if <span class="cmd">name</span> is not given
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">labels &lt;load|show|clear&gt; [p] [&lt;filename&gt;]</span></td>
+          <td><span class="cmd">l</span></td>
+          <td>
+            Load labels from a VICE or Swift / BeebAsm format file,
+            display known labels, or clear all labels
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">help &lt;item&gt;</span></td>
+          <td><span class="cmd">?</span>, <span class="cmd">q</span></td>
+          <td>
+            Display help for the specified command or memory address 
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">break</span></td>
+          <td><span class="cmd">.</span></td>
+          <td>
+            Break or continue
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">set &lt;option&gt; &lt;on|off&gt; </span></td>
+          <td></td>
+          <td>
+            Turn various UI checkboxes on or off. The <span class="cmd">option</span>
+            parameter should be one of the following:
+            <span class="cmd">host</span>,
+            <span class="cmd">parasite</span>,
+            <span class="cmd">rom</span>,
+            <span class="cmd">os</span>,
+            <span class="cmd">endian</span>,
+            <span class="cmd">breakpoints</span>,
+            <span class="cmd">decimal</span>,
+            <span class="cmd">brk</span>
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">next [&lt;count&gt;]</span></td>
+          <td><span class="cmd">n</span></td>
+          <td>
+            Execute the specified number instructions, default 1
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">over</span></td>
+          <td><span class="cmd">o</span></td>
+          <td>
+            Step over JSR (host only)
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">peek [p] [&lt;start&gt;] [&lt;count&gt;]</span></td>
+          <td><span class="cmd">m</span></td>
+          <td>
+            Dump memory to the console. If not given, the start address continues
+            from the last memory region dumped
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">code [p] [&lt;start&gt;] [&lt;count&gt;]</span></td>
+          <td><span class="cmd">d</span></td>
+          <td>
+            Disassemble the specified memory range. If not given, the start address
+            continues from the last address disassembled
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">watch [p] &lt;addr&gt; [&lt;b|w|d&gt;] [&lt;name&gt;]</span></td>
+          <td><span class="cmd">e</span></td>
+          <td>
+            Set or clear a byte, word, or dword memory watch at a given address.
+            The watch can be given a name, which defaults to the label for the
+            given address if <span class="cmd">name</span> is not given
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">state &lt;device&gt;</span></td>
+          <td><span class="cmd">s</span></td>
+          <td>
+            Display device state. The <span class="cmd">device</span> option is
+            one of:
+            <span class="cmd">v</span> (Video),
+            <span class="cmd">u</span> (User VIA),
+            <span class="cmd">s</span> (System VIA),
+            <span class="cmd">e</span> (Serial),
+            <span class="cmd">n</span> (Econet ADLC),
+            <span class="cmd">t</span> (Tube),
+            <span class="cmd">m</span> (Memory), or
+            <span class="cmd">r</span> (ROMs)
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">save [&lt;count&gt;] [&lt;filename&gt;]</span></td>
+          <td><span class="cmd">w</span></td>
+          <td>
+            Write console lines to file. If <span class="cmd">filename</span>
+            is not given, a file prompt is shown
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">poke [p] &lt;start&gt; &lt;byte&gt; [&lt;byte&gt; ...]</span></td>
+          <td><span class="cmd">c</span></td>
+          <td>
+            Write bytes to memory
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">goto [p] &lt;addr&gt;</span></td>
+          <td><span class="cmd">g</span></td>
+          <td>
+            Jump to address
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">file &lt;r|w&gt; [p] &lt;addr&gt; [&lt;count&gt;] [&lt;filename&gt;]</span></td>
+          <td><span class="cmd">f</span></td>
+          <td>
+            Read or write memory at address from/to file. If <span
+            class="cmd">filename</span> is not given, a file prompt is shown
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">echo &lt;string&gt;</span></td>
+          <td><span class="cmd">!</span></td>
+          <td>
+            Write the given string to the console
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">script [&lt;filename&gt;]</span></td>
+          <td></td>
+          <td>
+            Execute a debugger script. If <span
+            class="cmd">filename</span> is not given, a file prompt is shown
+          </td>
+        </tr>
+
+        <tr>
+          <td><span class="cmd">clear</span></td>
+          <td></td>
+          <td>
+            Clear the console
+          </td>
+        </tr>
+      </table>
+
+      <h2>Scripting</h2>
+
+      <p>
+        Batches of debugger commands can be executed from script files, using
+        the <span class="cmd">script</span> command or the
+        <a href="commandline.html"><span class="cmd">-DebugScript</span></a>
+        command line option. Script files can contain comments, preceded by
+        either <span class="cmd">#</span> or <span class="cmd">;</span>.
+      </p>
+    </main>
+
+    <footer>
+      <p>Copyright &copy; 2026 BeebEm contributors</p>
+    </footer>
+  </body>
+</html>

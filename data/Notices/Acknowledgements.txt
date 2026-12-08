@@ -1,0 +1,54 @@
+Acknowledgements
+
+BeebEmMint is a Linux Mint port of BeebEm 4.23.
+BeebEm was originally written by David Alan Gilbert.
+
+Thank you to everyone who has developed, maintained, tested and
+documented BeebEm over the years. Your hard work made this port possible.
+
+Contributors credited in the BeebEm changelog and Help
+
+Alistair Cree
+Andrew Hague
+Bill Carr
+Charles Reilly
+Chris Needham
+Daniel Beardsmore
+David Sharp
+Dominic Beesley
+Greg Cook
+Jon Welch
+Jonathan Harston (J.G.Harston)
+Ken Lowe
+Kieran Mockford
+Laurie Whiffen
+Mark Usher
+Martin Mather
+Mauro Varischetti
+Mike Wyatt
+Nigel Magnay
+pstnotpd
+Rich Talbot-Watkins
+Richard Broadhurst
+Richard Gellman
+Rob O'Donnell
+Robert Schmidt
+Steve Inglis
+Steve Insley
+Steve Pick
+Tadek Kijkowski
+Theo Lindebaum
+Tom Seddon
+
+Additional acknowledgements from the BeebEm release notes
+
+bredbored
+Ian Bell
+Ian Wolstenholme
+Jasper
+Jonathan Bluestone
+Michael Firth
+Phil Sainty
+Piers Haken
+Sam Skivington
+Thomas Horsten

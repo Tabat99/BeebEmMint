@@ -1,0 +1,64 @@
+BeebEmMint changes since BeebEm 4.23
+===================================
+
+Linux desktop
+-------------
+- Added a Qt desktop frontend for Linux Mint, with X11/XLibre preferred and
+  Wayland as a fallback. The standalone SDL frontend is also available.
+  Both frontends use SDL3 for audio.
+- Added a green icon, dithered title bars, rounded corners, and configurable
+  title bar colours and outline. The window title shows speed and FPS.
+- Added F11 fullscreen, display smoothing with a Mode 7-only option, and
+  a mitigation for sky flicker in Stryker's Run.
+- Added About BeebEmMint, a scrollable Copyright and Licence dialog,
+  and Help > Changes.
+
+Keyboard and clipboard
+----------------------
+- Adapted BBC keyboard mapping for Linux and corrected asterisk input and
+  simultaneous key presses such as Shift+X.
+- Added an optional apostrophe/colon swap and a launch-time character swap.
+- Added right-click paste and Mode 7 left-click-drag copy, with separate
+  confirmation settings. AMX and mouse joystick input take priority.
+
+Boot, media, and ROMs
+---------------------
+- Labelled Run Disc as Shift Boot and added --bootskip for disc launches.
+- Added launch profiles through --autoconfig, startup commands through
+  --exec, ROM and RAM overrides, and switches for hardware and disc images.
+- Added filing-system-aware status labels for the mounted discs, cassette,
+  or ROM filing system.
+- Added startup ROM profiles, a Hard reset on ROM change option, and a
+  hard drive image importer. Disc drive sound effects default to on.
+
+Hardware and peripherals brought across
+---------------------------------------
+- Added Linux support for Model B, Integra-B, Model B Plus, Master 128 and
+  Master ET, plus Acorn 65C02, Acorn and Torch Z80, Master 512, Acorn ARM
+  and Sprow ARM second processors.
+- Integrated Intel 8271 and WD1770 controllers with built-in Acorn 1770 DFS,
+  Watford DDFS and Opus DDOS board choices. Added DFS file import and
+  export, SASI/SCSI and IDE images, UEF tape playback and recording,
+  and read-only CSW playback.
+- Integrated local RS423, raw TCP and IP232 serial, printer output to file
+  or clipboard, Econet, teletext file and TCP sources, AMX, joysticks,
+  Music 5000 and Acorn Speech hardware.
+- Added screen captures, FFmpeg Matroska video capture, and host speech
+  using eSpeak NG, including Read Screen and Stop Speaking.
+- Added named and quick save states, including supported Tube
+  configurations. The debugger supports host controls, 65C02 and Z80
+  inspection and stepping, and ARM registers, stepping and breakpoints.
+
+Preferences and installers
+--------------------------
+- Added Qt preferences under the XDG configuration directory.
+- Added AppImage and DEB packaging, with writable per-user data prepared
+  on first launch.
+
+Windows-specific menu changes
+-----------------------------
+- Omitted Display Renderer, DirectX Full Screen Modes, and Sound Streamer.
+- Omitted LPT1 through LPT4. File and Clipboard remain available as
+  printer destinations.
+- Select FDC Board opens the built-in board picker. Qt and SDL provide
+  Linux display, sound and controller support.

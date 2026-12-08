@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title>BeebEm - BBC Micro and Master Series Emulator</title>
+    <meta http-equiv="Content-Type" content="text/html;charset=us-ascii">
+    <link rel="stylesheet" href="style.css">
+  </head>
+
+  <body>
+    <header>
+      <div class="title">
+        <div class="logo">
+          <img src="beeb.gif" alt="BBC Micro" width="48" height="48">
+        </div>
+        <h1>
+          BeebEm - BBC Micro and Master Series Emulator
+        </h1>
+        <div class="logo">
+          <img src="beeb.gif" alt="BBC Micro" width="48" height="48">
+        </div>
+      </div>
+
+      <nav>
+        <div>
+          <a href="index.html">Home</a>
+        </div>
+        <div>
+          <a href="contents.html">Help Contents</a>
+        </div>
+        <div>
+          <a href="http://www.mkw.me.uk/beebem/software.html">Download Software</a>
+        </div>
+          <div>
+          <a href="http://www.mkw.me.uk/beebem/index.html">BeebEm Website</a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <h1>Joysticks and Game Controllers</h1>
+
+      <p>
+        BeebEm supports joysticks and game controllers
+        via XInput and DirectInput, connected to the emulated BBC Micro's
+        "analogue in" socket. Use the <span class="ui">Options &rarr;
+        Configure Joystick&hellip;</span> menu item to configure the input devices.
+      </p>
+
+      <p>
+        The input controller can be set independently for the Beeb's Joystick 1
+        and Joystick 2. Joystick 1 uses the Beeb's analogue input channels 0
+        (X direction) and 1 (Y direction), and pushbutton 0. Joystick 2 uses
+        the Beeb's analogue input channels 2 (X direction) and 3 (Y direction),
+        and pushbutton 1.
+      </p>
+
+      <figure>
+        <img src="joysticks.png" alt="Configure Joystick dialog box" width="475" height="287">
+      </figure>
+
+      <p>
+        Use the <span class="ui">Device</span> option to select the input
+        controller device. The dialog box shows a list of the controllers that
+        have been detected. Note that the same game controller may appear twice
+        in the list, as both an XInput and a DirectInput device. If both are
+        listed, choose the XInput version in preference to DirectInput.
+      </p>
+
+      <p>
+        Use the <span class="ui">Analogue Input</span> option to select
+        the joystick or game controller input, or mousestick setting.
+      </p>
+
+      <p>
+        Select <span class="ui">Analogue Mousestick</span> to enable
+        the mapping of mouse position to analogue Beeb joystick position.
+        This allows you to use the mouse as a joystick.
+      </p>
+
+      <p>
+        Select <span class="ui">Digital Mousestick</span> to enable
+        the mapping of mouse movements to digital Beeb joystick movements.
+      </p>
+
+      <p>
+        Use the <span class="ui">Button Input</span> option to select
+        which of the controller's buttons are mapped to the Beeb's
+        pushbutton inputs.
+      </p>
+
+      <p>
+        Press the <span class="ui">Refresh</span> button to update the list
+        of avaialable input controllers, e.g., after plugging a joystick or
+        game controller into the host PC.
+      </p>
+
+      <p>
+        Note that the <span class="ui">Basic Hardware Only</span> option
+        disables the Analogue to Digital emulation, so this must be
+        switched off if you want to use a game controller. See the
+        <a href="menus.html#basic-hardware-only">Menu Options</a> for more
+        information.
+      </p>
+    </main>
+
+    <footer>
+      <p>Copyright &copy; 2026 BeebEm contributors</p>
+    </footer>
+  </body>
+</html>

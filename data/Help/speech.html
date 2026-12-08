@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title>BeebEm - BBC Micro and Master Series Emulator</title>
+    <meta http-equiv="Content-Type" content="text/html;charset=us-ascii">
+    <link rel="stylesheet" href="style.css">
+  </head>
+
+  <body>
+    <header>
+      <div class="title">
+        <div class="logo">
+          <img src="beeb.gif" alt="BBC Micro" width="48" height="48">
+        </div>
+        <h1>
+          BeebEm - BBC Micro and Master Series Emulator
+        </h1>
+        <div class="logo">
+          <img src="beeb.gif" alt="BBC Micro" width="48" height="48">
+        </div>
+      </div>
+
+      <nav>
+        <div>
+          <a href="index.html">Home</a>
+        </div>
+        <div>
+          <a href="contents.html">Help Contents</a>
+        </div>
+        <div>
+          <a href="http://www.mkw.me.uk/beebem/software.html">Download Software</a>
+        </div>
+          <div>
+          <a href="http://www.mkw.me.uk/beebem/index.html">BeebEm Website</a>
+        </div>
+      </nav>
+    </header>
+
+    <main>
+      <h1>Speech System</h1>
+
+      <p>
+        The BBC Micro Speech System is a speech synthesizer based on the
+        TMS5220 Speech Processor and TMS6100 Voice Synthesis Memory ICs
+        (known as Phrase ROMs, or PHROMs).
+      </p>
+
+      <p>
+        BeebEm emulates the TMS5220 with support for up to 16 PHROMs.
+        These are configured in <span class="file">Phroms.cfg</span>.
+      </p>
+
+      <table>
+        <tr>
+          <th>PHROM</th>
+          <th>Description</th>
+        </tr>
+
+        <tr>
+          <td><span class="file">PHROMA</span></td>
+          <td>PHROM A (Kenneth Kendall) Acorn Computers</td>
+        </tr>
+
+        <tr>
+          <td><span class="file">VM61002.bin</span></td>
+          <td>VM61002 (Industrial) Texas Instruments</td>
+        </tr>
+
+        <tr>
+          <td><span class="file">VM61003.bin</span></td>
+          <td>VM61003 (Weather) Texas Instruments</td>
+        </tr>
+
+        <tr>
+          <td><span class="file">VM61004.bin</span></td>
+          <td>VM61004 (Military) Texas Instruments</td>
+        </tr>
+
+        <tr>
+          <td><span class="file">VM61005.bin</span></td>
+          <td>VM61005 (Avionic) Texas Instruments</td>
+        </tr>
+
+        <tr>
+          <td><span class="file">VM71003A.bin</span></td>
+          <td>VM71003A (Female Clock) Texas Instruments</td>
+        </tr>
+      </table>
+
+      <p>
+        To enable the Speech System, enable the <span class="ui">Sound
+        &rarr; Speech On/Off</span> menu option, then press
+        <kbd>Break</kbd> for the change to take effect.
+      </p>
+
+      <p>
+        To test the Speech System, the following BASIC command should say
+        the word "Acorn".
+      </p>
+
+      <blockquote>
+        SOUND -1,160,0,0
+      </blockquote>
+
+      <p>
+        Various games make use of the Speech System, including
+        <a href="https://www.bbcmicro.co.uk/game.php?id=241">Deathstar (Superior
+        Software)</a>,
+        <a href="https://www.bbcmicro.co.uk/game.php?id=67">Overdrive (Superior
+        Software)</a>,
+        <a href="https://www.bbcmicro.co.uk/game.php?id=1964">AstroBlaster
+        (Retro Software)</a>, and
+        <a href="https://www.bbcmicro.co.uk/game.php?id=1367">Trek (Acorn
+        User)</a>,
+        as well as education software such as
+        <a href="https://flaxcottage.com/Educational/Default.asp">Hooked On
+        Numbers (Acornsoft)</a>, and
+        <a href="https://flaxcottage.com/Educational/Default.asp">Happy Letters
+        (Bourne Educational Software)</a>.
+      </p>
+
+      <p>
+        Refer to the
+        <a href="http://chrisacorns.computinghistory.org.uk/docs/Acorn/Manuals/Acorn_SpeechSystemUG.pdf">
+        Speech System User Guide</a> for details on how to use the system.
+      </p>
+    </main>
+
+    <footer>
+      <p>Copyright &copy; 2026 BeebEm contributors</p>
+    </footer>
+  </body>
+</html>

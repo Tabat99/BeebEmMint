@@ -1,0 +1,79 @@
+--- a/src/video/wayland/SDL_waylandvideo.c
++++ b/src/video/wayland/SDL_waylandvideo.c
+@@ -508,11 +508,17 @@
+ 
+ static void wayland_preferred_check_remove_global(void *data, struct wl_registry *registry, uint32_t id)
+ {
++#ifdef WL_FIXES_ACK_GLOBAL_REMOVE_SINCE_VERSION
+     SDL_WaylandPreferredData *d = (SDL_WaylandPreferredData *)data;
+ 
+     if (d->wl_fixes && wl_fixes_get_version(d->wl_fixes) >= WL_FIXES_ACK_GLOBAL_REMOVE_SINCE_VERSION) {
+         wl_fixes_ack_global_remove(d->wl_fixes, registry, id);
+     }
++#else
++    (void)data;
++    (void)registry;
++    (void)id;
++#endif
+ }
+ 
+ static const struct wl_registry_listener preferred_registry_listener = {
+@@ -534,10 +540,12 @@
+ 
+     WAYLAND_wl_display_roundtrip(display);
+ 
++#ifdef SDL_WL_FIXES_VERSION
+     if (preferred_data.wl_fixes) {
+         wl_fixes_destroy_registry(preferred_data.wl_fixes, registry);
+         wl_fixes_destroy(preferred_data.wl_fixes);
+     }
++#endif
+     wl_registry_destroy(registry);
+ 
+     if (!preferred_data.has_fifo_v1) {
+@@ -1389,9 +1397,13 @@
+     }
+ 
+ ack_remove:
++#ifdef WL_FIXES_ACK_GLOBAL_REMOVE_SINCE_VERSION
+     if (d->wl_fixes && wl_fixes_get_version(d->wl_fixes) >= WL_FIXES_ACK_GLOBAL_REMOVE_SINCE_VERSION) {
+         wl_fixes_ack_global_remove(d->wl_fixes, registry, id);
+     }
++#else
++    (void)registry;
++#endif
+ }
+ 
+ static const struct wl_registry_listener registry_listener = {
+@@ -1706,11 +1718,13 @@
+     }
+ 
+     if (data->registry) {
++#ifdef SDL_WL_FIXES_VERSION
+         if (data->wl_fixes) {
+             wl_fixes_destroy_registry(data->wl_fixes, data->registry);
+             wl_fixes_destroy(data->wl_fixes);
+             data->wl_fixes = NULL;
+         }
++#endif
+         wl_registry_destroy(data->registry);
+         data->registry = NULL;
+     }
+--- a/src/video/wayland/SDL_waylandevents.c
++++ b/src/video/wayland/SDL_waylandevents.c
+@@ -2214,6 +2214,7 @@
+ 
+     Wayland_UpdateImplicitGrabSerial(seat, serial);
+ 
++#if SDL_WAYLAND_CHECK_VERSION(1, 24, 0)
+     if (state == WL_KEYBOARD_KEY_STATE_REPEATED) {
+         // If this key shouldn't be repeated, just return.
+         if (seat->keyboard.xkb.keymap && !WAYLAND_xkb_keymap_key_repeats(seat->keyboard.xkb.keymap, key + 8)) {
+@@ -2223,6 +2224,7 @@
+         // SDL automatically handles key tracking and repeat status, so just map 'repeated' to 'pressed'.
+         state = WL_KEYBOARD_KEY_STATE_PRESSED;
+     }
++#endif
+ 
+     Wayland_SeatSetKeymap(seat);
+ 

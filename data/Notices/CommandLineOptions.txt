@@ -1,0 +1,42 @@
+Usage: BeebEmMintQt [hardware options] [media-file | --drive0 disc | --run disc] [--drive1 disc]
+
+  --autoconfig <file>      Read launch switches from a text file (must come first)
+                           Later command-line switches can override the file.
+                           File paths in it are relative to its directory.
+
+  <media-file>             Open a disc, tape or save state at startup
+
+  --drive0 <disc>          Mount a disc in drive 0 without booting it
+
+  --drive1 <disc>          Mount a disc in drive 1, alongside drive 0 media
+
+  --run <disc>             Mount a disc in drive 0 and Shift Boot it
+
+  --model b|integra-b|b-plus|master128|master-et
+                           Select the BBC model for this launch
+
+  --tube none|65c02|acorn-z80|torch-z80|master512|acorn-arm|sprow-arm
+                           Select the second processor for this launch
+
+  --econet                 Enable Econet (automatic on Master ET)
+
+  --station <1-254>        Select a station from Econet.cfg and enable Econet
+
+  --amx | --no-amx         Enable or disable the AMX mouse for this launch
+
+  --bootskip               Hide startup video with --run until output or a short timeout
+
+  --exec <text-file>       Type startup commands at the BASIC prompt
+
+  --keyswap c1:c2          Swap two typed characters for this launch
+                           Examples: --keyswap 'a:z'
+                                     --keyswap "'::" (apostrophe and colon)
+                                     --keyswap apostrophe:colon
+
+  --rom <slot>,<path>      Load a ROM for this launch (repeatable)
+
+  --ram <slot>[,<slot>...] Set sideways RAM banks for this launch
+                           Banks: 0–15 or A–F. Paths are relative to the current directory.
+                           Example: --rom "13,./roms/WDDFS153.rom" --ram 4,5,6,7
+
+  --help                   Show this help

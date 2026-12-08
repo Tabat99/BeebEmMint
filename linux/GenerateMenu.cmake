@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Generates the Qt menu data from the upstream BeebEm Windows menu resource during the
+# build.
+
+# Convert the upstream IDR_MENU resource to the Qt menu data.
+file(STRINGS "${RESOURCE}" lines)
+set(in_menu FALSE)
+set(entries "")
+foreach(line IN LISTS lines)
+    string(STRIP "${line}" line)
+    if(NOT in_menu)
+        if(line STREQUAL "IDR_MENU MENU")
+            set(in_menu TRUE)
+            set(depth -1)
+        endif()
+        continue()
+    endif()
+    if(line MATCHES "^POPUP \"([^\"]*)\"$")
+        string(APPEND entries "    {MenuEntry::Popup, R\"menu(${CMAKE_MATCH_1})menu\", nullptr},\n")
+    elseif(line MATCHES "^MENUITEM \"([^\"]*)\",[ \t]*(IDM_[A-Z0-9_]+)(,.*)?$")
+        string(APPEND entries "    {MenuEntry::Command, R\"menu(${CMAKE_MATCH_1})menu\", \"${CMAKE_MATCH_2}\"},\n")
+    elseif(line STREQUAL "MENUITEM SEPARATOR")
+        string(APPEND entries "    {MenuEntry::Separator, nullptr, nullptr},\n")
+    elseif(line STREQUAL "BEGIN")
+        math(EXPR depth "${depth} + 1")
+    elseif(line STREQUAL "END")
+        # The outer END closes IDR_MENU itself. Only nested ENDs become menu entries.
+        if(depth EQUAL 0)
+            file(WRITE "${OUTPUT}" "${entries}")
+            return()
+        endif()
+        math(EXPR depth "${depth} - 1")
+        string(APPEND entries "    {MenuEntry::End, nullptr, nullptr},\n")
+    elseif(NOT line STREQUAL "")
+        message(FATAL_ERROR "Unexpected line in IDR_MENU: ${line}")
+    endif()
+endforeach()
+message(FATAL_ERROR "Could not find the end of IDR_MENU in ${RESOURCE}")
