@@ -5928,9 +5928,14 @@ private:
     titleFont.setPointSize(18);
     titleFont.setBold(true);
     title->setFont(titleFont);
-    details->addWidget(title);
-    details->addWidget(
-        new QLabel(tr("Linux port of BeebEm 4.23 by mjd"), &dialog));
+    auto *heading = new QHBoxLayout;
+    heading->addWidget(title);
+    auto *version = new QLabel(QStringLiteral(BEEBEMMINT_VERSION), &dialog);
+    heading->addWidget(version, 1, Qt::AlignRight | Qt::AlignVCenter);
+    details->addLayout(heading);
+    details->addWidget(new QLabel(
+        tr("Linux port of BeebEm %1 by mjd")
+            .arg(QStringLiteral(BEEBEM_UPSTREAM_VERSION)), &dialog));
     details->addWidget(
         new QLabel(tr("BBC Micro and Master Series emulator"), &dialog));
     auto *credits = new QLabel(
@@ -7332,6 +7337,18 @@ int main(int argc, char **argv) {
     if (message.clickedButton() != import)
       return 1;
     ImportBeebEmData(nullptr, QDir(activeUserData));
+  }
+
+  const auto keyboardDirectory = QDir(activeUserData).filePath(QStringLiteral("Keyboard"));
+  if (!QtKeyboard::CanLoadDefaultMaps(keyboardDirectory)) {
+    const auto error = QObject::tr(
+        "BeebEmMint could not read its default keyboard maps in %1. "
+        "Check that Default.kmap, USLogical.kmap and DefaultUser.kmap are present and valid.")
+        .arg(keyboardDirectory);
+    std::fprintf(stderr, "%s\n", qPrintable(error));
+    if (!smoke)
+      QMessageBox::critical(nullptr, QObject::tr("Keyboard Maps Needed"), error);
+    return 1;
   }
 
   MachineType = options.model;
