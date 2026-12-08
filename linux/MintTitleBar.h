@@ -150,7 +150,13 @@ protected:
             painter.fillPath(background, QBrush(tile));
         }
         painter.setPen(QColor("#172C12"));
-        const auto label = QRect(38, 0, qMax(0, (minimise ? minimise : close)->x() - 46), height());
+        // Reserve equal margins so the controls cannot pull the title off centre.
+        const auto controls = (minimise ? minimise : close)->geometry();
+        const int controlMargin = layoutDirection() == Qt::RightToLeft
+            ? controls.right() + 1 : width() - controls.left();
+        const int margin = qMax(38, controlMargin + 8);
+        const auto label = QRect(margin, 0, width() - 2 * margin, height());
+        if (label.isEmpty()) return;
         painter.drawText(label, Qt::AlignCenter,
                          fontMetrics().elidedText(frame->windowTitle(), Qt::ElideRight, label.width()));
     }
