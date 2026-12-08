@@ -28,8 +28,9 @@ You can also import later through **File > Import > Import BeebEm Folder…**, o
 - **Flexible launch options.** Mount discs in either drive, Shift-Boot a disc with `--run`, suppress the startup display with `--bootskip`, or run a text script at the BASIC prompt with `--exec`. Use `--autoconfig` for reusable launch settings, and set the model, second processor, ROMs, and sideways RAM from the command line. For a full list use `--help`
 <a href="BeebEmMint-05.png"><img src="BeebEmMint-05.png" alt="Command line options" width="760"></a>
 
-- **Keyboard and clipboard options.** Swap selected characters for games, enable right-click paste, or copy text by dragging a selection. The mouse clipboard actions are optional and support confirmation. These are disabled by default but can be enabled under Edit menu. Also (for those Repton players) an option for swap the keyboard apostrophe and colon keys under Options.
+- **Keyboard and clipboard options.** Swap selected characters for games, enable right-click paste, or copy text by dragging a selection. The mouse clipboard actions are optional and support confirmation. These are disabled by default but can be enabled under Edit menu.
 <a href="BeebEmMint-03.png"><img src="BeebEmMint-03.png" alt="New mouse copy/paste options" width="360"></a>
+Also (for those Repton players) an option for swap the keyboard apostrophe and colon keys under Options.
 <a href="BeebEmMint-04.png"><img src="BeebEmMint-04.png" alt="Key remap" width="360"></a>
 
 - **Linux packaging.** Build an AppImage, a Debian package, or both using the included installer builder.
