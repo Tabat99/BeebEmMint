@@ -59,9 +59,20 @@ function(add_beebemmint_frontend target source)
     add_dependencies(${target} BeebEmMintData)
 endfunction()
 
+# The source UserData tree may include local media. Stage only shipped defaults.
+set(user_data_defaults
+    "${CMAKE_CURRENT_SOURCE_DIR}/UserData/Econet.cfg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/UserData/AUNMap"
+    "${CMAKE_CURRENT_SOURCE_DIR}/UserData/Phroms.cfg")
+set(default_keymaps "${CMAKE_CURRENT_SOURCE_DIR}/UserData/Keyboard")
+
 add_custom_target(BeebEmMintData
     COMMAND "${CMAKE_COMMAND}" -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/data" "$<TARGET_FILE_DIR:BeebEmMint>/data"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory
+        "${default_keymaps}" "$<TARGET_FILE_DIR:BeebEmMint>/data/UserData/Keyboard"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        ${user_data_defaults} "$<TARGET_FILE_DIR:BeebEmMint>/data/UserData/"
     COMMAND "${CMAKE_COMMAND}" -E rm -f
         "$<TARGET_FILE_DIR:BeebEmMint>/data/zip_media.py"
         "$<TARGET_FILE_DIR:BeebEmMint>/data/import_scsi.py"
@@ -86,6 +97,19 @@ if(BEEBEMMINT_QT)
     find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets)
     find_package(LibArchive REQUIRED)
     add_beebemmint_frontend(BeebEmMintQt linux/QtMain.cpp)
+
+    # Reconfigure and rebuild the Qt frontend whenever the release number changes.
+    set(version_file "${CMAKE_CURRENT_SOURCE_DIR}/Version.txt")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${version_file}")
+    file(READ "${version_file}" release_version)
+    string(STRIP "${release_version}" release_version)
+    if(NOT release_version MATCHES "^([0-9]+[.][0-9]+)-[0-9]+$")
+        message(FATAL_ERROR "Version.txt must contain a BeebEm version and a numeric BeebEmMint revision, for example 4.23-5.")
+    endif()
+    target_compile_definitions(BeebEmMintQt PRIVATE
+        BEEBEMMINT_VERSION="${release_version}"
+        BEEBEM_UPSTREAM_VERSION="${CMAKE_MATCH_1}")
+
     # Embed the same notice for terminal help before Qt or the runtime data loads.
     set(command_line_notice "${CMAKE_CURRENT_SOURCE_DIR}/data/Notices/CommandLineOptions.txt")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${command_line_notice}")
@@ -107,10 +131,15 @@ if(BEEBEMMINT_QT)
             PATTERN "BeebFile" EXCLUDE
             PATTERN "BeebState" EXCLUDE
             PATTERN "DiscIms" EXCLUDE
+            PATTERN "Tapes" EXCLUDE
             PATTERN "Phroms" EXCLUDE
             PATTERN "zip_media.py" EXCLUDE
             PATTERN "import_scsi.py" EXCLUDE
             PATTERN "__pycache__" EXCLUDE)
+        install(DIRECTORY "${default_keymaps}/" DESTINATION "${data_directory}/UserData/Keyboard"
+            COMPONENT ${component} FILES_MATCHING PATTERN "*.kmap")
+        install(FILES ${user_data_defaults} DESTINATION "${data_directory}/UserData"
+            COMPONENT ${component})
         install(FILES packaging/BeebEmMint.desktop DESTINATION share/applications COMPONENT ${component})
         install(FILES packaging/BeebEmMint.png DESTINATION share/icons/hicolor/32x32/apps COMPONENT ${component})
         install(FILES packaging/BeebEmMint.png DESTINATION "${data_directory}" COMPONENT ${component})

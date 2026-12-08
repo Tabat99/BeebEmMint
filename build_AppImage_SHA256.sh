@@ -11,11 +11,13 @@ stage_only=0
 
 usage() {
     cat <<'HELP'
-Usage: ./build_AppImage.sh [--format appimage|deb|both] [--version VERSION] [--stage-only]
+Usage: ./build_AppImage_SHA256.sh [--format appimage|deb|both] [--version VERSION] [--stage-only]
 
 Build and test the Qt frontend, then package it as an AppImage, DEB, or both.
 Choose a format at the prompt, or use --format for unattended builds.
-DEB packaging needs a version beginning with a digit and tools from dpkg-dev.
+The package version defaults to the project-root Version.txt.
+--version overrides the package label and DEB metadata for this build.
+DEB packaging also needs tools from dpkg-dev.
 --stage-only leaves the selected package directories in out/ for inspection.
 
 Pinned linuxdeploy tools are downloaded from GitHub and cached in out/tools.
@@ -92,6 +94,17 @@ while (($#)); do
     shift
 done
 
+# Read the same release number that CMake embeds in the About dialog.
+if [[ -z $version ]]; then
+    version_file="$root/Version.txt"
+    [[ -f $version_file && -r $version_file ]] || die "Cannot read $version_file."
+    version="$(< "$version_file")"
+    version="${version#"${version%%[![:space:]]*}"}"
+    version="${version%"${version##*[![:space:]]}"}"
+    [[ $version =~ ^[0-9]+[.][0-9]+-[0-9]+$ ]] ||
+        die 'Version.txt must contain a version such as 4.23-5.'
+fi
+
 if [[ -z $format ]]; then
     if [[ -t 0 ]]; then
         printf 'Package format\n  1) AppImage\n  2) DEB\n  3) Both\n'
@@ -120,11 +133,8 @@ if ((build_deb)); then
     for tool in dpkg dpkg-deb dpkg-shlibdeps; do
         command -v "$tool" >/dev/null || die 'Install dpkg-dev to build a DEB.'
     done
-    if [[ -z $version && -t 0 ]]; then
-        read -r -p 'Package version: ' version || die 'No version entered.'
-    fi
     [[ $version =~ ^[0-9][[:alnum:].+~-]*$ ]] && dpkg --validate-version "$version" ||
-        die 'Use --version with a Debian version such as 1.0-1.'
+        die "Invalid Debian package version: $version."
     deb_arch="$(dpkg --print-architecture)"
 fi
 
@@ -208,7 +218,7 @@ package_appimage() {
         return
     fi
 
-    name="BeebEmMint${version:+-$version}-$arch.AppImage"
+    name="BeebEmMint-${version}-$arch.AppImage"
     local tool_stage="$work/appimage-tools"
     mkdir -- "$tool_stage"
     stage_appimage_tool "$deploy" "$tool_stage/$deploy_name" "$deploy_hash"
