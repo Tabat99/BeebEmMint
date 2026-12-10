@@ -26,8 +26,23 @@ You can also import later through **File > Import > Import BeebEm Folder…**, o
 
 - **ZIP media loading.** Choose a floppy disc or UEF/CSW tape from a ZIP archive, including entries in subfolders. The selected image opens read-only from RAM-backed storage. Hard-drive ZIP imports run in the background. ZIP handling uses native code through libarchive.
 
+- **Recent media** Remembers recently used media (.ssd etc) file for quic loading (located under the File menu)
+
+- **"JIM" 1MHz memory boards** Ability to add a paged 64KB, 16MB or 4GB memory 1MHz port card mapped in the JIM I/O and controlled from FRED addresses &FCFF, &FCFE-&FCFF, &FCFD-&FCFF respectively. Write the desired page number to &FCFF (for 64KB), &FCFE-&FCFF (for 16MB), &FCFD-&FCFF (for 4GB), read/write &FD00–&FDFF as RAM. Accessible through the Hardware > JIM paged RAM Cards menu.
+
+<a href="BeebEmMint-06.png"><img src="BeebEmMint-06.png" alt="Command line options" width="360"></a>
+
 - **Flexible launch options.** Mount discs in either drive, Shift-Boot a disc with `--run`, suppress the startup display with `--bootskip`, or run a text script at the BASIC prompt with `--exec`. Use `--autoconfig` for reusable launch settings, and set the model, second processor, ROMs, and sideways RAM from the command line. For a full list use `--help`
+
 <a href="BeebEmMint-05.png"><img src="BeebEmMint-05.png" alt="Command line options" width="760"></a>
+
+- **Browse saved states** List saved states and restore them from one management window. Located under the File menu.
+
+- **Hardware Summary icon** Small icon in the top right which, when the mouse hovers over it, displays a summary of which hartdware items are enabled.
+
+- **Drag & drop mount disc, roms and tape images**  Drag and drop disc, rom and tape images directly into the main window and have them auto mount. Holding SHIFT while doing this with a disc image mounts to drive 1, holding CTRL mounts to drive 0. Otherwise user is prompted. For ROMS user is prompted as to which rom slot to mount to.
+
+- **Import media wizard** Found under the File > Import menu, it permits the easy import of disc images, roms and tapes into BeebEmMint
 
 - **Keyboard and clipboard options.** Swap selected characters for games, enable right-click paste, or copy text by dragging-grouping a selection. The mouse clipboard actions are optional and support confirmation. These are disabled by default but can be enabled under Edit menu.
 
