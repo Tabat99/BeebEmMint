@@ -179,21 +179,26 @@ void QtTape::ChooseFile()
         QObject::tr("Cassette images and ZIP archives (*.uef *.UEF *.csw *.CSW *.zip *.ZIP)"));
     if (path.isEmpty()) return;
     QString error;
+    if (!Open(path, error) && !error.isEmpty())
+        QMessageBox::warning(&parent, QObject::tr("Load Tape"), error);
+}
+
+// Open the original source and keep any extracted tape alive until eject.
+bool QtTape::Open(const QString& path, QString& error, ZipMediaMember* member)
+{
+    error.clear();
     QString image = path;
+    ZipMediaMember selection = member ? *member : ZipMediaMember{};
     std::unique_ptr<QTemporaryDir> storage;
     if (QFileInfo(path).suffix().compare("zip", Qt::CaseInsensitive) == 0) {
-        storage = ChooseZipMedia(parent, path, true, image, error);
-        if (!storage) {
-            if (!error.isEmpty()) QMessageBox::warning(&parent, QObject::tr("Load Tape"), error);
-            return;
-        }
+        storage = ChooseZipMedia(parent, path, true, image, error, &selection);
+        if (!storage) return false;
     }
-    if (!ConfirmReplace()) return;
-    if (!Load(image, error)) QMessageBox::warning(&parent, QObject::tr("Load Tape"), error);
-    else {
-        zipTape = std::move(storage);
-        lastFolder = QFileInfo(path).absolutePath();
-    }
+    if (!ConfirmReplace() || !Load(image, error)) return false;
+    zipTape = std::move(storage);
+    lastFolder = QFileInfo(path).absolutePath();
+    if (mediaOpened) mediaOpened(path, selection);
+    return true;
 }
 
 // Create or show the cassette transport controls and tape map.

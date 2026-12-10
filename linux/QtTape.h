@@ -3,6 +3,7 @@
 // image.
 
 #pragma once
+#include <functional>
 #include <memory>
 #include <QString>
 
@@ -16,6 +17,7 @@ class QCheckBox;
 class QPushButton;
 class QtMenus;
 class QWidget;
+struct ZipMediaMember;
 
 // Connects tape menus and transport controls to the core serial cassette state.
 class QtTape {
@@ -38,6 +40,9 @@ public:
     bool SaveRecording(const QString& path, QString& error);
     // Open a UEF or CSW cassette and refresh the transport controls.
     bool Load(const QString& path, QString& error);
+    // Open a tape or a particular ZIP member and report the original source.
+    bool Open(const QString& path, QString& error, ZipMediaMember* member = nullptr);
+    std::function<void(const QString&, const ZipMediaMember&)> mediaOpened;
 
 private:
     // Choose a UEF, CSW, or ZIP archive and load the selected cassette.

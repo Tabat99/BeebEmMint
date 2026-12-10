@@ -72,7 +72,8 @@ bool RunZipHelper(QWidget& parent, const QStringList& arguments, QByteArray& out
 
 // Prompt for a supported ZIP member and extract it into a RAM-backed directory.
 std::unique_ptr<QTemporaryDir> ChooseZipMedia(QWidget& parent, const QString& archive,
-                                             bool tape, QString& path, QString& error)
+                                             bool tape, QString& path, QString& error,
+                                             ZipMediaMember* member)
 {
     if (!QFileInfo(archive).isFile()) {
         error = QObject::tr("Choose a readable ZIP file.");
@@ -80,29 +81,36 @@ std::unique_ptr<QTemporaryDir> ChooseZipMedia(QWidget& parent, const QString& ar
     }
     const auto kind = tape ? QStringLiteral("tape") : QStringLiteral("disc");
     QByteArray output;
-    if (!RunZipHelper(parent, {"list", kind, archive}, output, error))
-        return {};
-    const auto entries = QJsonDocument::fromJson(output).array();
-    if (entries.isEmpty()) {
-        error = QObject::tr("No supported images were found in this ZIP archive.");
-        return {};
-    }
+    ZipMediaMember selection;
+    if (member && member->index >= 0) {
+        selection = *member;
+    } else {
+        if (!RunZipHelper(parent, {"list", kind, archive}, output, error))
+            return {};
+        const auto entries = QJsonDocument::fromJson(output).array();
+        if (entries.isEmpty()) {
+            error = QObject::tr("No supported images were found in this ZIP archive.");
+            return {};
+        }
 
-    QStringList choices;
-    for (const auto& entry : entries) {
-        const auto name = entry.toObject().value("name").toString();
-        choices.append(QStringLiteral("%1. %2").arg(choices.size() + 1).arg(name));
+        QStringList choices;
+        for (const auto& entry : entries) {
+            const auto name = entry.toObject().value("name").toString();
+            choices.append(QStringLiteral("%1. %2").arg(choices.size() + 1).arg(name));
+        }
+        QInputDialog picker(&parent);
+        picker.setWindowTitle(QObject::tr("Choose image from ZIP"));
+        picker.setLabelText(QObject::tr("Image in %1").arg(QFileInfo(archive).fileName()));
+        picker.setOption(QInputDialog::UseListViewForComboBoxItems);
+        picker.setComboBoxItems(choices);
+        picker.setTextValue(choices.front());
+        picker.resize(560, 350);
+        if (picker.exec() != QDialog::Accepted) return {};
+        const auto row = choices.indexOf(picker.textValue());
+        if (row < 0) return {};
+        const auto selected = entries.at(row).toObject();
+        selection = {selected.value("name").toString(), selected.value("index").toInt()};
     }
-    QInputDialog picker(&parent);
-    picker.setWindowTitle(QObject::tr("Choose image from ZIP"));
-    picker.setLabelText(QObject::tr("Image in %1").arg(QFileInfo(archive).fileName()));
-    picker.setOption(QInputDialog::UseListViewForComboBoxItems);
-    picker.setComboBoxItems(choices);
-    picker.setTextValue(choices.front());
-    picker.resize(560, 350);
-    if (picker.exec() != QDialog::Accepted) return {};
-    const auto row = choices.indexOf(picker.textValue());
-    if (row < 0) return {};
 
     // Require a RAM-backed filesystem before creating the temporary media file.
     struct statfs info{};
@@ -115,17 +123,16 @@ std::unique_ptr<QTemporaryDir> ChooseZipMedia(QWidget& parent, const QString& ar
         error = QObject::tr("Could not allocate space for the ZIP image in /dev/shm.");
         return {};
     }
-    const auto selected = entries.at(row).toObject();
-    const auto name = selected.value("name").toString();
-    path = QDir(storage->path()).filePath(QFileInfo(name).fileName());
+    path = QDir(storage->path()).filePath(QFileInfo(selection.name).fileName());
     if (!RunZipHelper(parent, {"extract", kind, archive,
-                               QString::number(selected.value("index").toInt()), name, path},
+                               QString::number(selection.index), selection.name, path},
                       output, error))
         return {};
     if (!QFile::setPermissions(path, QFileDevice::ReadOwner)) {
         error = QObject::tr("Could not make the ZIP image read-only.");
         return {};
     }
+    if (member) *member = selection;
     return storage;
 }
 

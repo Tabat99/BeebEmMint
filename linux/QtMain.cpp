@@ -12,6 +12,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QCursor>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -28,6 +29,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QHelpEvent>
 #include <QHoverEvent>
 #include <QIcon>
 #include <QImage>
@@ -39,6 +41,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QLocale>
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
@@ -55,11 +58,13 @@
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QSysInfo>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QTextCursor>
 #include <QTimer>
+#include <QToolTip>
 #include <QThread>
 #include <QEventLoop>
 #include <QProgressDialog>
@@ -71,6 +76,7 @@
 #include <algorithm>
 #include <arpa/inet.h>
 #include <array>
+#include <limits>
 #include <linux/input-event-codes.h>
 #include <map>
 #include <memory>
@@ -98,6 +104,8 @@
 #include "Master512CoPro.h"
 #include "MintTitleBar.h"
 #include "Music5000.h"
+#include "JimRam.h"
+#include "Sasi.h"
 #include "PALRom.h"
 #include "QtDisc.h"
 #include "QtKeyboard.h"
@@ -590,13 +598,21 @@ MediaType MediaTypeForPath(const QString &path) {
   return MediaType::Unknown;
 }
 
+// Match the ROM extensions offered by the ROM Configuration picker.
+bool IsDroppedRom(const QString &path) {
+  const auto extension = QFileInfo(path).suffix();
+  return extension.compare("rom", Qt::CaseInsensitive) == 0 ||
+         extension.compare("bin", Qt::CaseInsensitive) == 0;
+}
+
 // Accept a supported local media path from a Qt drop.
 QString DroppedMediaPath(const QMimeData &data) {
   const auto urls = data.urls();
   if (urls.size() != 1 || !urls.front().isLocalFile())
     return {};
   const auto path = urls.front().toLocalFile();
-  return MediaTypeForPath(path) == MediaType::Unknown ? QString{} : path;
+  return IsDroppedRom(path) || MediaTypeForPath(path) != MediaType::Unknown
+             ? path : QString{};
 }
 
 class DebugCommandLine final : public QLineEdit {
@@ -1266,6 +1282,16 @@ public:
     titleBar = new MintTitleBar(this, header);
     commandBar = new QMenuBar(header);
     commandBar->setNativeMenuBar(false);
+    hardwareIndicator = new QLabel(commandBar);
+    hardwareIndicator->setAlignment(Qt::AlignCenter);
+    hardwareIndicator->setFixedWidth(28);
+    // Align the icon with the title bar close button and lower it one logical pixel.
+    hardwareIndicator->setContentsMargins(0, 2, 12, 0);
+    hardwareIndicator->setPixmap(
+        style()->standardIcon(QStyle::SP_ComputerIcon).pixmap(16, 16));
+    hardwareIndicator->setAccessibleName(tr("Active hardware"));
+    hardwareIndicator->installEventFilter(this);
+    commandBar->setCornerWidget(hardwareIndicator, Qt::TopRightCorner);
     headerLayout->addWidget(titleBar);
     headerLayout->addWidget(commandBar);
     setMenuWidget(header);
@@ -1329,6 +1355,7 @@ public:
     Bind(menus, "IDM_SAVESTATE", [this] { ChooseState(true); });
     Bind(menus, "IDM_QUICKLOAD", [this] { RestoreQuick(); });
     Bind(menus, "IDM_QUICKSAVE", [this] { SaveQuick(); });
+    Bind(menus, "IDM_MINT_STATE_BROWSER", [this] { BrowseSaveStates(); });
     Bind(menus, "IDM_FILE_RESET", [this] { ResetMachine(); });
     Bind(menus, "IDM_ROMCONFIG", [this] { ShowRomConfiguration(); });
     menus.Action("IDM_ABOUT")->setText(tr("&About BeebEmMint"));
@@ -1378,6 +1405,16 @@ public:
 
     timing.start();
     SetupPreferences(menus, smoke);
+    recentMediaMenu = menus.Action("IDM_MINT_RECENT_MEDIA")->menu();
+    if (preferencesEnabled) {
+      QSettings settings("BeebEmMint", "BeebEmMint");
+      recentMedia = settings.value("media/recent").toList().mid(0, 10);
+    }
+    connect(recentMediaMenu, &QMenu::aboutToShow, this, &Window::PopulateRecentMedia);
+    tape.mediaOpened = [this](const QString &path, const ZipMediaMember &member) {
+      RememberMedia(path, member, true, 0, false);
+    };
+    Bind(menus, "IDM_MINT_COPY_DIAGNOSTICS", [this] { CopyDiagnostics(); });
     UpdateFdcMenu();
 
     host.presentFrame = [this](const unsigned *pixels, int width, int height) {
@@ -1408,6 +1445,21 @@ public:
     };
     rateClock.start();
     screen->setFocus();
+  }
+
+  // Enable JIM RAM after saved hardware choices have been applied.
+  QString EnableLaunchJimRam() {
+    const auto conflict = JimDeviceConflict(true);
+    if (!conflict.isEmpty())
+      return conflict;
+    if (!JimRam::Enabled) {
+      // Keep the saved menu preference separate from a launch-only override.
+      jimRamLaunchPreference = jimRamAction->isChecked();
+      const QSignalBlocker blocker(jimRamAction);
+      JimRam::Enable(true);
+      jimRamAction->setChecked(true);
+    }
+    return {};
   }
 
   // Apply startup hardware selections and initialise Econet if requested.
@@ -1506,7 +1558,7 @@ public:
   // Open a disc, tape, or snapshot and optionally Shift-Boot the disc.
   bool OpenMedia(const QString &path, int drive, bool boot, QString &error,
                  std::unique_ptr<QTemporaryDir> archiveStorage = {},
-                 const QString &archivePath = {}) {
+                 const QString &archivePath = {}, const ZipMediaMember &member = {}) {
     error.clear();
     const auto type = MediaTypeForPath(path);
     if (type == MediaType::Unknown ||
@@ -1520,9 +1572,8 @@ public:
       return false;
     }
     if (type == MediaType::Tape) {
-      if (!tape.ConfirmReplace() || !tape.Load(path, error))
+      if (!tape.Open(path, error))
         return false;
-      tape.SetLastFolder(QFileInfo(path).absolutePath());
     } else if (type == MediaType::State) {
       if (!tape.ConfirmReplace())
         return false;
@@ -1556,6 +1607,7 @@ public:
         if (bootFilingSystem >= 0)
           RTCSetBootFilingSystem(bootFilingSystem);
       }
+      RememberMedia(archivePath.isEmpty() ? path : archivePath, member, false, drive, boot);
     }
     screen->setFocus();
     return true;
@@ -2373,26 +2425,84 @@ protected:
     }
   }
 
-  // Open the dropped media using the requested drive or boot modifier.
+  // Ask where to put a dropped disc or ROM, and open tapes directly.
   void dropEvent(QDropEvent *event) override {
     const auto path = DroppedMediaPath(*event->mimeData());
-    if (path.isEmpty() || !event->possibleActions().testFlag(Qt::CopyAction)) {
-      event->ignore();
+    event->ignore();
+    if (path.isEmpty() || !event->possibleActions().testFlag(Qt::CopyAction))
       return;
-    }
-    const bool disc = MediaTypeForPath(path) == MediaType::Disc;
-    const bool boot = disc && event->modifiers().testFlag(Qt::ControlModifier);
-    const int drive =
-        disc && !boot && event->modifiers().testFlag(Qt::ShiftModifier) ? 1 : 0;
+
+    const auto name = QFileInfo(path).fileName();
+    const auto type = MediaTypeForPath(path);
     QString error;
-    if (OpenMedia(path, drive, boot, error)) {
+    QString result;
+    bool opened = false;
+    if (IsDroppedRom(path)) {
+      const int bank = AssignDroppedRom(path, error);
+      opened = bank >= 0;
+      if (opened)
+        result = tr("ROM %1 loaded into slot %2.").arg(name).arg(bank);
+    } else if (type == MediaType::Disc) {
+      if (MachineType == Model::MasterET) {
+        error = tr("The BBC Master ET has no floppy drive.");
+      } else {
+        const QStringList drives{tr("Drive 0"), tr("Drive 1")};
+        const bool boot = event->modifiers().testFlag(Qt::ControlModifier);
+        const int preferred = !boot && event->modifiers().testFlag(Qt::ShiftModifier) ? 1 : 0;
+        bool confirmed = false;
+        const auto choice = QInputDialog::getItem(
+            this, tr("Mount Disc"), tr("Choose a drive for %1").arg(name),
+            drives, preferred, false, &confirmed);
+        if (!confirmed) return;
+        const int drive = drives.indexOf(choice);
+        if (drive < 0) return;
+        opened = OpenMedia(path, drive, boot && drive == 0, error);
+        if (opened)
+          result = tr("Disc %1 mounted in drive %2.").arg(name).arg(drive);
+      }
+    } else {
+      opened = OpenMedia(path, 0, false, error);
+      if (opened && type == MediaType::Tape)
+        result = tr("Tape %1 loaded.").arg(name);
+    }
+    if (opened) {
       event->setDropAction(Qt::CopyAction);
       event->accept();
-    } else {
-      event->ignore();
-      if (!error.isEmpty())
-        QMessageBox::warning(this, tr("Open Media"), error);
+      if (!result.isEmpty()) {
+        QMessageBox message(QMessageBox::Information, tr("Open Media"), result,
+                            QMessageBox::Ok, this);
+        message.setTextFormat(Qt::PlainText);
+        message.exec();
+      }
+    } else if (!error.isEmpty()) {
+      QMessageBox message(QMessageBox::Warning, tr("Open Media"), error,
+                          QMessageBox::Ok, this);
+      message.setTextFormat(Qt::PlainText);
+      message.exec();
     }
+    screen->setFocus();
+  }
+
+  // Keep the hardware tooltip visible while its icon is hovered.
+  bool eventFilter(QObject *object, QEvent *event) override {
+    if (hardwareIndicator && object == hardwareIndicator) {
+      if (event->type() == QEvent::ToolTip) {
+        const auto *help = static_cast<QHelpEvent *>(event);
+        auto details = HardwareSummary();
+        for (auto &line : details)
+          line = line.toHtmlEscaped();
+        const auto tooltip = QStringLiteral("<b>%1</b><br>%2")
+                                 .arg(tr("Hardware Summary").toHtmlEscaped(),
+                                      details.join(QStringLiteral("<br>")));
+        QToolTip::showText(help->globalPos(), tooltip,
+                          hardwareIndicator, hardwareIndicator->rect(),
+                          std::numeric_limits<int>::max());
+        return true;
+      }
+      if (event->type() == QEvent::Leave || event->type() == QEvent::Hide)
+        QToolTip::hideText();
+    }
+    return QMainWindow::eventFilter(object, event);
   }
 
   // Paint the custom outline around the main window.
@@ -3225,6 +3335,40 @@ private:
                : current.filePath(QStringLiteral("BeebState"));
   }
 
+  // Describe the device that already occupies the address window.
+  QString JimDeviceConflict(bool ram) const {
+    QString device;
+    if (ram && Music5000Enabled)
+      device = tr("Music 5000");
+    else if (!ram && JimRam::Enabled)
+      device = tr("JIM RAM Board (64 KB)");
+    else if (SASIHasImage())
+      device = tr("Torch SASI");
+    return device.isEmpty() ? QString() :
+        tr("Disable %1 first. Both devices use the JIM address window.").arg(device);
+  }
+
+  // Refuse overlapping JIM devices and restore the check mark if rejected.
+  void SetJimDevice(bool enabled, bool ram) {
+    auto *action = ram ? jimRamAction : music5000Action;
+    const auto conflict = enabled ? JimDeviceConflict(ram) : QString();
+    if (!conflict.isEmpty()) {
+      const QSignalBlocker blocker(action);
+      action->setChecked(ram ? JimRam::Enabled : Music5000Enabled);
+      QMessageBox::warning(this, action->text(), conflict);
+      return;
+    }
+    if (ram) {
+      jimRamLaunchPreference.reset();
+      JimRam::Enable(enabled);
+    } else {
+      Music5000Reset();
+      Music5000Enabled = enabled;
+      if (enabled)
+        Music5000Init();
+    }
+  }
+
   // Register preference actions and load the saved application settings.
   void SetupPreferences(QtMenus &menus, bool smoke) {
     preferencesEnabled = !smoke;
@@ -3306,12 +3450,13 @@ private:
       TeletextAdapterEnabled = enabled;
       TeletextInit();
     });
-    option("IDM_MUSIC5000", "sound/music5000", false, [](bool enabled) {
-      Music5000Reset();
-      Music5000Enabled = enabled;
-      if (enabled)
-        Music5000Init();
-    });
+    // Restore these after their guarded actions are connected.
+    music5000Action = Toggle(menus, "IDM_MUSIC5000", Music5000Enabled,
+                             [this](bool enabled) { SetJimDevice(enabled, false); });
+    jimRamAction = Toggle(menus, "IDM_JIM_RAM", JimRam::Enabled,
+                          [this](bool enabled) { SetJimDevice(enabled, true); });
+    savedOptions.emplace_back(QStringLiteral("sound/music5000"), music5000Action);
+    savedOptions.emplace_back(QStringLiteral("hardware/jimRam64k"), jimRamAction);
     option("IDM_FREEZEINACTIVE", "window/freezeInactive", false,
            [this](bool on) { freezeInactive = on; });
     option("IDM_HIDECURSOR", "window/hideCursor", false, [this](bool on) {
@@ -3481,7 +3626,9 @@ private:
     settings.setValue("edit/rightClickPasteConfirm",
                       rightClickConfirmAction->isChecked());
     for (const auto &[key, action] : savedOptions)
-      settings.setValue(key, action->isChecked());
+      settings.setValue(key, action == jimRamAction
+                                 ? jimRamLaunchPreference.value_or(action->isChecked())
+                                 : action->isChecked());
     for (const auto &[key, group] : savedChoices) {
       if (const auto *selected = group->checkedAction())
         settings.setValue(key, selected->objectName());
@@ -6389,13 +6536,10 @@ private:
         UpdateModelControls();
         RefreshSpeech(false, true);
         StopHostSpeech();
-        for (const auto &[key, action] : savedOptions) {
-          if (key == QStringLiteral("sound/music5000")) {
-            const QSignalBlocker blocker(action);
-            action->setChecked(Music5000Enabled);
-            break;
-          }
-        }
+        const QSignalBlocker musicBlocker(music5000Action);
+        const QSignalBlocker ramBlocker(jimRamAction);
+        music5000Action->setChecked(Music5000Enabled);
+        jimRamAction->setChecked(JimRam::Enabled);
         tape.Refresh();
         UpdateTubeMenu();
         RefreshWritableRomActions();
@@ -6431,6 +6575,109 @@ private:
     if (error.isEmpty())
       stateFolder = QFileInfo(path).absolutePath();
     StateResult(error, !save);
+  }
+
+  // Show quick-save metadata and restore the selected file through the normal state loader.
+  void BrowseSaveStates() {
+    const QDir quickDirectory(QuickStateDirectory());
+    QDir namedDirectory(!stateFolder.isEmpty() && QDir(stateFolder).exists()
+                           ? stateFolder : quickDirectory.absolutePath());
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Browse Save States"));
+    dialog.resize(800, 340);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *folderRow = new QHBoxLayout;
+    auto *folderLabel = new QLabel(&dialog);
+    folderLabel->setTextFormat(Qt::PlainText);
+    folderLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    folderLabel->setWordWrap(true);
+    auto *chooseFolder = new QPushButton(tr("Choose Folder…"), &dialog);
+    folderRow->addWidget(folderLabel, 1);
+    folderRow->addWidget(chooseFolder);
+    layout->addLayout(folderRow);
+    auto *empty = new QLabel(tr("No save states found in these folders."), &dialog);
+    layout->addWidget(empty);
+    auto *table = new QTableWidget(0, 4, &dialog);
+    table->setHorizontalHeaderLabels({tr("Save"), tr("Modified"), tr("BBC model"), tr("Mounted media")});
+    table->verticalHeader()->hide();
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setSelectionMode(QAbstractItemView::SingleSelection);
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    layout->addWidget(table);
+
+    const auto add = [&](const QFileInfo &file, const QString &slot, bool named) {
+      if (!file.isFile()) return;
+      const auto preview = PreviewMachineState(file.absoluteFilePath());
+      // Legacy .uef files can be tape images. Show only recognisable states.
+      if (named && file.suffix().compare("uef", Qt::CaseInsensitive) == 0 &&
+          preview.model.isEmpty())
+        return;
+      const int row = table->rowCount();
+      table->insertRow(row);
+      auto *name = new QTableWidgetItem(slot);
+      name->setData(Qt::UserRole, file.absoluteFilePath());
+      name->setToolTip(file.absoluteFilePath());
+      table->setItem(row, 0, name);
+      table->setItem(row, 1, new QTableWidgetItem(QLocale().toString(file.lastModified(), QLocale::ShortFormat)));
+      table->setItem(row, 2, new QTableWidgetItem(preview.model.isEmpty() ? tr("Preview unavailable") : preview.model));
+      const auto media = preview.media.isEmpty()
+          ? (preview.model.isEmpty() ? QString() : tr("None"))
+          : preview.media.join(QStringLiteral("; "));
+      auto *mediaItem = new QTableWidgetItem(media);
+      mediaItem->setToolTip(media);
+      table->setItem(row, 3, mediaItem);
+    };
+    const auto populate = [&] {
+      table->setRowCount(0);
+      folderLabel->setText(tr("Named saves in %1").arg(namedDirectory.absolutePath()));
+      QStringList quickPaths;
+      const auto addQuick = [&](const QString &filename, const QString &slot) {
+        const QFileInfo file(quickDirectory.filePath(filename));
+        if (!file.isFile()) return;
+        quickPaths.append(file.canonicalFilePath());
+        add(file, slot, false);
+      };
+      addQuick(QStringLiteral("quicksave.uefstate"), tr("Quick save"));
+      for (int slot = 9; slot >= 1; --slot)
+        addQuick(QStringLiteral("quicksave%1.uefstate").arg(slot), tr("Backup %1").arg(slot));
+      addQuick(QStringLiteral("quicksave.uef"), tr("Legacy quick save"));
+
+      for (const auto &file : namedDirectory.entryInfoList(
+               {"*.uefstate", "*.uef"}, QDir::Files | QDir::Readable, QDir::Time)) {
+        if (!quickPaths.contains(file.canonicalFilePath()))
+          add(file, file.fileName(), true);
+      }
+      empty->setVisible(table->rowCount() == 0);
+      if (table->rowCount() > 0) table->selectRow(0);
+    };
+    connect(chooseFolder, &QPushButton::clicked, &dialog, [&] {
+      const auto folder = QFileDialog::getExistingDirectory(
+          &dialog, tr("Choose Save State Folder"), namedDirectory.absolutePath());
+      if (folder.isEmpty()) return;
+      namedDirectory.setPath(folder);
+      populate();
+    });
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &dialog);
+    auto *restore = buttons->addButton(tr("Restore"), QDialogButtonBox::AcceptRole);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(table, &QTableWidget::itemSelectionChanged, &dialog,
+            [table, restore] { restore->setEnabled(!table->selectedItems().isEmpty()); });
+    populate();
+    restore->setEnabled(!table->selectedItems().isEmpty());
+    if (dialog.exec() != QDialog::Accepted)
+      return;
+    const auto *selected = table->item(table->currentRow(), 0);
+    if (selected && tape.ConfirmReplace()) {
+      const auto path = selected->data(Qt::UserRole).toString();
+      const auto error = LoadMachineState(path);
+      if (error.isEmpty())
+        stateFolder = QFileInfo(path).absolutePath();
+      StateResult(error, true);
+    }
   }
 
   // Save the current machine in the quick-save slot.
@@ -6571,6 +6818,150 @@ private:
     screen->setFocus();
   }
 
+  // Open a loose disc or an exact member of a ZIP archive.
+  bool OpenDiscSource(const QString &path, int drive, bool boot, QString &error,
+                      ZipMediaMember member = {}) {
+    if (QFileInfo(path).suffix().compare("zip", Qt::CaseInsensitive) == 0) {
+      QString image;
+      auto storage = ChooseZipMedia(*this, path, false, image, error, &member);
+      return storage && OpenMedia(image, drive, boot, error, std::move(storage), path, member);
+    }
+    if (MediaTypeForPath(path) != MediaType::Disc) {
+      error = tr("Choose a disc image or ZIP archive.");
+      return false;
+    }
+    return OpenMedia(path, drive, boot, error);
+  }
+
+  // Persist the last ten successful disc and tape selections.
+  void RememberMedia(const QString &path, const ZipMediaMember &member,
+                     bool isTape, int drive, bool boot) {
+    if (!preferencesEnabled)
+      return;
+    const auto absolute = QFileInfo(path).absoluteFilePath();
+    recentMedia.erase(std::remove_if(recentMedia.begin(), recentMedia.end(),
+        [&](const QVariant &entry) {
+          const auto old = entry.toMap();
+          return old.value("path").toString() == absolute &&
+                 old.value("member").toString() == member.name &&
+                 old.value("index").toInt() == member.index &&
+                 old.value("drive").toInt() == drive &&
+                 old.value("tape").toBool() == isTape;
+        }), recentMedia.end());
+    recentMedia.prepend(QVariantMap{{"path", absolute}, {"member", member.name},
+        {"index", member.index}, {"tape", isTape}, {"drive", drive}, {"boot", boot}});
+    if (recentMedia.size() > 10) recentMedia.removeLast();
+    QSettings("BeebEmMint", "BeebEmMint").setValue("media/recent", recentMedia);
+  }
+
+  // Build the menu from current history when opened, preserving the original drive and boot mode.
+  void PopulateRecentMedia() {
+    recentMediaMenu->clear();
+    for (const auto &entry : recentMedia) {
+      const auto fields = entry.toMap();
+      const auto path = fields.value("path").toString();
+      const ZipMediaMember member{fields.value("member").toString(), fields.value("index", -1).toInt()};
+      const bool isTape = fields.value("tape").toBool();
+      const int drive = fields.value("drive").toInt();
+      const bool boot = fields.value("boot").toBool();
+      if (path.isEmpty() || (drive != 0 && drive != 1)) continue;
+      auto label = QFileInfo(path).fileName();
+      if (!member.name.isEmpty())
+        label += QStringLiteral(" / ") + member.name;
+      const auto operation = isTape ? tr("Tape") : boot ? tr("Shift Boot") : tr("Drive %1").arg(drive);
+      label = tr("%1 — %2").arg(operation, label);
+      auto *action = recentMediaMenu->addAction(label.replace('&', "&&"));
+      action->setToolTip(path);
+      connect(action, &QAction::triggered, this, [this, path, member, isTape, drive, boot] {
+        QString error;
+        if (isTape) {
+          auto selected = member;
+          tape.Open(path, error, &selected);
+        } else {
+          OpenDiscSource(path, drive, boot, error, member);
+        }
+        if (!error.isEmpty())
+          QMessageBox::warning(this, tr("Recent Media"), error);
+      });
+    }
+    if (recentMediaMenu->isEmpty()) {
+      recentMediaMenu->addAction(tr("No recent media"))->setEnabled(false);
+      return;
+    }
+    recentMediaMenu->addSeparator();
+    auto *clear = recentMediaMenu->addAction(tr("Clear Recent Media"));
+    connect(clear, &QAction::triggered, this, [this] {
+      recentMedia.clear();
+      QSettings("BeebEmMint", "BeebEmMint").remove("media/recent");
+    });
+  }
+
+  // Describe the active hardware for both the menu-bar tooltip and diagnostics.
+  QStringList HardwareSummary() const {
+    const auto onOff = [this](bool enabled) { return enabled ? tr("On") : tr("Off"); };
+    const QStringList tubes{tr("None"), tr("Acorn 65C02"), tr("Master 512"),
+        tr("Acorn Z80"), tr("Torch Z80"), tr("Acorn ARM"), tr("Sprow ARM")};
+    auto floppy = tr("None");
+    if (MachineType != Model::MasterET && Disc8271Enabled && NativeFDC)
+      floppy = tr("8271");
+    else if (MachineType != Model::MasterET && Disc1770Enabled && !NativeFDC) {
+      floppy = tr("WD1770");
+      if (MachineType == Model::B) {
+        const QStringList boards{QString(), tr("Acorn"), tr("Watford"), tr("Opus")};
+        const auto board = boards.value(static_cast<int>(ModelBFloppyController));
+        if (!board.isEmpty())
+          floppy = tr("%1 WD1770").arg(board);
+      }
+    }
+    auto hardDrive = tr("None");
+    if (IDEDriveEnabled)
+      hardDrive = tr("IDE");
+    else if (SCSIDriveEnabled)
+      hardDrive = SASIHasImage() ? tr("SCSI / Torch SASI") : tr("SCSI");
+    return {
+        tr("BBC model: %1").arg(QString::fromLatin1(GetModelName(MachineType))),
+        tr("Second processor: %1").arg(tubes.value(static_cast<int>(TubeType), tr("Unknown"))),
+        tr("Floppy controller: %1").arg(floppy),
+        tr("Hard drive interface: %1").arg(hardDrive),
+        tr("JIM RAM: %1").arg(onOff(JimRam::Enabled)),
+        tr("Music 5000: %1").arg(onOff(Music5000Enabled)),
+        tr("Econet: %1").arg(onOff(EconetEnabled)),
+        tr("AMX mouse: %1").arg(onOff(AMXMouseEnabled))};
+  }
+
+  // Copy version and runtime configuration for troubleshooting without including file paths.
+  void CopyDiagnostics() {
+    const auto *audioDriver = SDL_GetCurrentAudioDriver();
+    const int sdlVersion = SDL_GetVersion();
+    const auto platform = QApplication::platformName();
+    auto displayBackend = platform;
+    if (platform == QStringLiteral("xcb"))
+      displayBackend = tr("X11 (Qt xcb)");
+    else if (platform.startsWith(QStringLiteral("wayland")))
+      displayBackend = tr("Wayland (Qt %1)").arg(platform);
+    const auto session = qEnvironmentVariable("XDG_SESSION_TYPE");
+    auto desktopSession = tr("Unknown");
+    if (session == QStringLiteral("x11"))
+      desktopSession = tr("X11");
+    else if (session == QStringLiteral("wayland"))
+      desktopSession = tr("Wayland");
+    QStringList lines{
+        QStringLiteral("BeebEmMint %1").arg(QStringLiteral(BEEBEMMINT_VERSION)),
+        tr("Runtime: %1").arg(qEnvironmentVariableIsSet("APPIMAGE") ? tr("AppImage") : tr("Native executable")),
+        tr("OS: %1 (%2)").arg(QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture()),
+        tr("Display backend: %1").arg(displayBackend),
+        tr("Desktop session: %1").arg(desktopSession),
+        tr("Qt: %1").arg(QString::fromLatin1(qVersion())),
+        tr("SDL: %1.%2.%3").arg(SDL_VERSIONNUM_MAJOR(sdlVersion))
+            .arg(SDL_VERSIONNUM_MINOR(sdlVersion)).arg(SDL_VERSIONNUM_MICRO(sdlVersion)),
+        tr("SDL audio: %1 (sound %2)").arg(audioDriver ? QString::fromLatin1(audioDriver) : tr("Unavailable"),
+                                          SoundEnabled ? tr("On") : tr("Off")),
+    };
+    lines.append(HardwareSummary());
+    QApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
+    statusBar()->showMessage(tr("Diagnostics copied to the clipboard."), 4000);
+  }
+
   // Choose a floppy image or ZIP member and optionally boot it.
   void ChooseDisc(int drive, bool boot = false) {
     QFileDialog dialog(this,
@@ -6594,19 +6985,66 @@ private:
       const bool shouldBoot =
           boot || (bootAfterInsert && bootAfterInsert->isChecked());
       QString error;
-      if (QFileInfo(path).suffix().compare("zip", Qt::CaseInsensitive) == 0) {
-        QString image;
-        auto storage = ChooseZipMedia(*this, path, false, image, error);
-        if (storage)
-          OpenMedia(image, drive, shouldBoot, error, std::move(storage), path);
-      } else if (MediaTypeForPath(path) != MediaType::Disc)
-        error = tr("Choose a disc image or ZIP archive.");
-      else
-        OpenMedia(path, drive, shouldBoot, error);
+      OpenDiscSource(path, drive, shouldBoot, error);
       if (!error.isEmpty())
         QMessageBox::warning(this, tr("Could not load disc"), error);
     }
     screen->setFocus();
+  }
+
+  // Reload active ROM assignments using the reset preference shared by both entry points.
+  void ReloadActiveRoms() {
+    if (hardResetOnRomChange) {
+      ResetMachine(false, true);
+    } else {
+      BeebReadRoms();
+      RefreshWritableRomActions();
+    }
+  }
+
+  // Assign a dropped ROM to a sideways bank for the current machine model.
+  int AssignDroppedRom(const QString &path, QString &error) {
+    const auto absolute = QFile::encodeName(QFileInfo(path).absoluteFilePath());
+    const QDir romFolder(QFile::decodeName(host.userPath.c_str()) + "/BeebFile");
+    const auto filename = absolute.toStdString();
+    if (absolute.endsWith(ROM_WRITABLE) || absolute.contains(char(10)) ||
+        absolute.contains(char(13)) || !IsReadableRom(romFolder, filename, false)) {
+      error = tr("Could not load sideways ROM %1.").arg(QFileInfo(path).fileName());
+      return -1;
+    }
+
+    QStringList bankChoices;
+    int preferred = ROM_BANK_COUNT - 1;
+    bool foundEmpty = false;
+    for (int bank = 0; bank < ROM_BANK_COUNT; ++bank) {
+      const auto &existing = RomConfig.GetFileName(MachineType, ROM_BANK_COUNT - bank);
+      const auto label = existing == BANK_EMPTY ? tr("Empty")
+                       : existing == BANK_RAM ? tr("RAM")
+                       : QFileInfo(StartupRomPath(romFolder, existing)).fileName();
+      bankChoices.append(tr("Slot %1 — %2").arg(bank).arg(label));
+      if (existing == BANK_EMPTY && !foundEmpty) {
+        preferred = bank;
+        foundEmpty = true;
+      }
+    }
+    bool confirmed = false;
+    const auto choice = QInputDialog::getItem(
+        this, tr("Load ROM"), tr("Choose a slot for %1").arg(QFileInfo(path).fileName()),
+        bankChoices, preferred, false, &confirmed);
+    if (!confirmed) return -1;
+    const int bank = bankChoices.indexOf(choice);
+    if (bank < 0) return -1;
+    const int row = ROM_BANK_COUNT - bank;
+    if (RomConfig.GetFileName(MachineType, row) == filename)
+      return bank;
+    if (hardResetOnRomChange &&
+        QMessageBox::question(this, tr("Reset BBC"),
+                              tr("Apply the ROM change and reset the BBC? "
+                                 "This clears its RAM.")) != QMessageBox::Yes)
+      return -1;
+    RomConfig.SetFileName(MachineType, row, filename);
+    ReloadActiveRoms();
+    return bank;
   }
 
   // Edit per-model ROM assignments and apply the requested reset policy.
@@ -6863,14 +7301,8 @@ private:
     });
     if (dialog.exec() == QDialog::Accepted) {
       RomConfig = std::move(draft);
-      if (activeRomsChanged) {
-        if (hardResetOnRomChange) {
-          ResetMachine(false, true);
-        } else {
-          BeebReadRoms();
-          RefreshWritableRomActions();
-        }
-      }
+      if (activeRomsChanged)
+        ReloadActiveRoms();
     }
     screen->setFocus();
   }
@@ -6945,7 +7377,13 @@ private:
   std::array<std::string, ROM_BANK_COUNT> launchBankFiles;
   MintTitleBar *titleBar = nullptr;
   QMenuBar *commandBar = nullptr;
+  QLabel *hardwareIndicator = nullptr;
+  QMenu *recentMediaMenu = nullptr;
+  QVariantList recentMedia;
   QAction *speechAction = nullptr;
+  QAction *music5000Action = nullptr;
+  QAction *jimRamAction = nullptr;
+  std::optional<bool> jimRamLaunchPreference;
   bool speechRequested = false;
   QAction *scsiAction = nullptr;
   QAction *ideAction = nullptr;
@@ -7358,6 +7796,13 @@ int main(int argc, char **argv) {
     return 1;
   MachineAudio audio;
   Window window(*host, options, baseRoms);
+  if (options.jimRam) {
+    const auto error = window.EnableLaunchJimRam();
+    if (!error.isEmpty()) {
+      std::fprintf(stderr, "--jim-ram: %s\n", qPrintable(error));
+      return 1;
+    }
+  }
   if (!window.ApplyLaunchHardware(options)) {
     std::fputs("Could not enable Econet. Check Econet.cfg and the station's "
                "UDP port.\n",

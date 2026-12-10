@@ -49,9 +49,18 @@ QtMenus::QtMenus(QMenuBar& bar)
         case MenuEntry::End:
             stack.pop_back();
             break;
-        case MenuEntry::Separator:
+        case MenuEntry::Separator: {
+            // Keep the disc and tape open commands together in the File menu.
+            const auto actions = stack.back()->actions();
+            if (stack.size() == 1 && !actions.isEmpty()) {
+                const auto preceding = actions.back()->objectName();
+                if (preceding == QStringLiteral("IDM_RUNDISC") ||
+                    preceding == QStringLiteral("IDM_LOADDISC1"))
+                    break;
+            }
             stack.back()->addSeparator();
             break;
+        }
         case MenuEntry::Command: {
             const std::string_view id(entry.id);
             if (id == "IDM_PRINTER_LPT1" || id == "IDM_PRINTER_LPT2" ||
@@ -97,6 +106,10 @@ QtMenus::QtMenus(QMenuBar& bar)
                 auto* reset = stack.back()->addAction(QObject::tr("Hard reset on ROM change"));
                 reset->setObjectName(QStringLiteral("IDM_HARD_RESET_ON_ROM_CHANGE"));
                 commands.insert("IDM_HARD_RESET_ON_ROM_CHANGE", reset);
+            } else if (action->objectName() == QStringLiteral("IDM_SOLIDISK_SWRAM_BOARD")) {
+                auto* jim = stack.back()->addAction(QObject::tr("JIM RAM Board (64 KB)"));
+                jim->setObjectName(QStringLiteral("IDM_JIM_RAM"));
+                commands.insert("IDM_JIM_RAM", jim);
             } else if (action->objectName() == QStringLiteral("IDM_EDIT_COPY")) {
                 auto* copy = stack.back()->addAction(QObject::tr("Left-click-drag copy"));
                 copy->setObjectName(QStringLiteral("IDM_DRAG_COPY"));
@@ -104,6 +117,14 @@ QtMenus::QtMenus(QMenuBar& bar)
                 auto* confirm = stack.back()->addAction(QObject::tr("Left-click-drag copy confirm"));
                 confirm->setObjectName(QStringLiteral("IDM_DRAG_COPY_CONFIRM"));
                 commands.insert("IDM_DRAG_COPY_CONFIRM", confirm);
+            } else if (action->objectName() == QStringLiteral("IDM_QUICKSAVE")) {
+                auto* browser = stack.back()->addAction(QObject::tr("Browse Save States…"));
+                browser->setObjectName(QStringLiteral("IDM_MINT_STATE_BROWSER"));
+                commands.insert("IDM_MINT_STATE_BROWSER", browser);
+            } else if (action->objectName() == QStringLiteral("IDM_LOADTAPE")) {
+                auto* recent = stack.back()->addMenu(QObject::tr("Recent Media"));
+                recent->menuAction()->setObjectName(QStringLiteral("IDM_MINT_RECENT_MEDIA"));
+                commands.insert("IDM_MINT_RECENT_MEDIA", recent->menuAction());
             } else if (action->objectName() == QStringLiteral("IDM_SELECT_HARD_DRIVE_FOLDER")) {
                 auto* importImages = stack.back()->addAction(QObject::tr("Import Hard Drive Images…"));
                 importImages->setObjectName(QStringLiteral("IDM_IMPORT_HARD_DRIVE_IMAGES"));
@@ -118,6 +139,9 @@ QtMenus::QtMenus(QMenuBar& bar)
                 auto* acknowledgements = stack.back()->addAction(QObject::tr("Ac&knowledgements"));
                 acknowledgements->setObjectName(QStringLiteral("IDM_MINT_ACKNOWLEDGEMENTS"));
                 commands.insert("IDM_MINT_ACKNOWLEDGEMENTS", acknowledgements);
+                auto* diagnostics = stack.back()->addAction(QObject::tr("Copy Diagnostics"));
+                diagnostics->setObjectName(QStringLiteral("IDM_MINT_COPY_DIAGNOSTICS"));
+                commands.insert("IDM_MINT_COPY_DIAGNOSTICS", diagnostics);
             } else if (action->objectName() == QStringLiteral("IDM_TEXTTOSPEECH_DECREASE_RATE")) {
                 stack.back()->addSeparator();
                 for (const auto& command : {MenuEntry{MenuEntry::Command, "Read Screen", "IDM_TTS_READ_SCREEN"},

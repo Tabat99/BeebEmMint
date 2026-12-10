@@ -32,6 +32,7 @@ struct LaunchOptions {
     TubeDevice tube = TubeDevice::None;
     int station = 0;
     bool econet = false;
+    bool jimRam = false;
     bool help = false;
     bool smoke = false;
     bool boot = false;
@@ -137,6 +138,8 @@ inline std::string ParseLaunchArguments(const std::vector<std::string_view>& arg
             options.smoke = true;
         } else if (argument == "--amx" || argument == "--no-amx") {
             options.amx = argument == "--amx";
+        } else if (argument == "--jim-ram") {
+            options.jimRam = true;
         } else if (argument == "--bootskip") {
             options.bootSkip = true;
         } else if (argument == "--keyswap") {

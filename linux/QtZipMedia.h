@@ -20,6 +20,13 @@ inline bool IsZipMediaPath(const QString& path)
     return path.startsWith(QStringLiteral("/dev/shm/BeebEmMint-Archive-"));
 }
 
+// The member name and archive position identify even duplicate names.
+struct ZipMediaMember {
+    QString name;
+    int index = -1;
+};
+
 // The caller owns the directory for as long as the selected image is mounted.
 std::unique_ptr<QTemporaryDir> ChooseZipMedia(QWidget& parent, const QString& archive,
-                                             bool tape, QString& path, QString& error);
+                                             bool tape, QString& path, QString& error,
+                                             ZipMediaMember* member = nullptr);

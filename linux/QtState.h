@@ -3,6 +3,15 @@
 
 #pragma once
 #include <QString>
+#include <QStringList>
+
+struct StatePreview {
+    QString model;
+    QStringList media;
+};
+
+// Read the model and media references without loading or changing the machine.
+StatePreview PreviewMachineState(const QString& path);
 
 // Return the standard host directory for Qt save states.
 QString StateDirectory();

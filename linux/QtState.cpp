@@ -24,6 +24,8 @@
 #include "Host.h"
 #include "Machine.h"
 #include "Music5000.h"
+#include "JimRam.h"
+#include "Sasi.h"
 #include "Teletext.h"
 #include "Disc1770.h"
 #include "DiscInfo.h"
@@ -64,7 +66,7 @@ enum ChunkId {
     Identification = 0x046c, Floppy = 0x046e, Tube = 0x0470, ParasiteCpu = 0x0471,
     ParasiteRam = 0x0472, Adc = 0x0474, SidewaysRom = 0x0475, Music5000 = 0x0477, Z80Cpu = 0x0478, Master512Cpu = 0x047b, PalRom = 0x047c,
     StoppedUefTape = 0x04f0, // BeebEmMint extension chunks.
-    IdleWd1770 = 0x04f1, MasterCmos = 0x04f2, Z80Runtime = 0x04f3, Master512Boot = 0x04f4, AcornArmState = 0x04f5, SprowArmState = 0x04f6,
+    IdleWd1770 = 0x04f1, MasterCmos = 0x04f2, Z80Runtime = 0x04f3, Master512Boot = 0x04f4, AcornArmState = 0x04f5, SprowArmState = 0x04f6, JimRamState = 0x04f7,
 };
 // Close the C file stream owned by the snapshot reader.
 struct CloseFile { void operator()(FILE* file) const { fclose(file); } };
@@ -77,6 +79,7 @@ struct Snapshot {
     ModelBFdc modelBFdc = ModelBFdc::Native8271;
     bool wd = false;
     bool music5000 = false;
+    QByteArray jimRam;
     Idle1770State wd1770{};
     std::array<Idle1770Disc, 2> wdDiscs;
     QByteArray cmos;
@@ -256,6 +259,12 @@ QString Serialize(QByteArray& bytes)
         WriteChunk(file, Via, SaveUserVIAUEF);
         WriteChunk(file, Sound, SaveSoundUEF);
         if (Music5000Enabled) WriteChunk(file, Music5000, SaveMusic5000UEF);
+        if (JimRam::Enabled) {
+            WriteChunk(file, JimRamState, [](FILE* f) {
+                UEFWrite8(JimRam::Page, f);
+                UEFWriteBuf(JimRam::Memory.data(), JimRam::Memory.size(), f);
+            });
+        }
         if (NativeFDC) WriteChunk(file, Floppy, Save8271UEF);
         else WriteChunk(file, IdleWd1770, SaveIdleWd1770);
         if (MachineType == Model::Master128) {
@@ -483,6 +492,10 @@ QString Parse(const QString& path, const QByteArray& bytes, Snapshot& snapshot)
                 Byte(block, 8) > 15 || Byte(block, 10) > 15 || Byte(block, 11) > 3)
                 return invalid;
             break;
+        case JimRamState:
+            if (length != JimRam::Capacity + 1) return invalid;
+            snapshot.jimRam = block;
+            break;
         case Music5000: {
             constexpr int registerOffset = 2048 + 16 * 4;
             if (length != registerOffset + 13 || Byte(block, registerOffset) >= 16 ||
@@ -586,6 +599,7 @@ QString Parse(const QString& path, const QByteArray& bytes, Snapshot& snapshot)
         snapshot.chunks.push_back({id, block});
     }
 
+    if (snapshot.music5000 && !snapshot.jimRam.isEmpty()) return invalid;
     for (auto id : {Identification, Machine, Cpu, MemoryControl, Memory, Via, Video, Sound, Adc}) {
         if (!seen[id - 0x0400]) return invalid;
     }
@@ -625,6 +639,8 @@ QString Parse(const QString& path, const QByteArray& bytes, Snapshot& snapshot)
 // Restore the validated snapshot and its attached devices into the emulator.
 QString Apply(Snapshot& snapshot)
 {
+    if (SASIHasImage() && (snapshot.music5000 || !snapshot.jimRam.isEmpty()))
+        return QObject::tr("Disable Torch SASI before restoring a state that uses the JIM address window.");
     // Open every validated payload before changing the running machine.
     std::vector<File> inputs;
     inputs.reserve(snapshot.chunks.size());
@@ -735,6 +751,11 @@ QString Apply(Snapshot& snapshot)
     if (audio) SoundInit();
     Music5000Reset();
     Music5000Enabled = snapshot.music5000;
+    JimRam::Enabled = !snapshot.jimRam.isEmpty();
+    if (JimRam::Enabled) {
+        JimRam::Page = Byte(snapshot.jimRam, 0);
+        std::memcpy(JimRam::Memory.data(), snapshot.jimRam.constData() + 1, JimRam::Memory.size());
+    }
     if (Music5000Enabled) Music5000Init();
 
     // Apply ROM and RAM first. Video derives its pointers from the restored RAM.
@@ -790,6 +811,82 @@ QString Apply(Snapshot& snapshot)
     RedoMPTR();
     return {};
 }
+}
+
+namespace {
+// Inspect only the metadata chunks, skipping RAM and other device payloads.
+StatePreview ReadStatePreview(const QString& path)
+{
+    QFile file(path);
+    if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly) ||
+        file.size() > maxStateSize)
+        return {};
+    const auto header = file.read(12);
+    if (header.size() != 12 || !header.startsWith(QByteArray(signature, sizeof(signature))) ||
+        qFromLittleEndian<uint16_t>(header.constData() + 10) != version)
+        return {};
+
+    StatePreview preview;
+    auto addMedia = [&](const QString& type, const QByteArray& name) {
+        if (name.isEmpty()) return;
+        const auto resolved = ResolveMedia(path, name);
+        auto display = QFile::decodeName(name);
+        display.replace(QLatin1Char('\\'), QLatin1Char('/'));
+        display = QFileInfo(display).fileName();
+        if (resolved.isEmpty())
+            display = QObject::tr("%1 (missing)").arg(display);
+        preview.media.append(QObject::tr("%1: %2").arg(type, display));
+    };
+
+    const auto size = file.size();
+    for (int chunks = 0; file.pos() < size; ++chunks) {
+        if (chunks == 4096) return {};
+        const auto chunk = file.read(6);
+        if (chunk.size() != 6) return {};
+        const auto id = qFromLittleEndian<uint16_t>(chunk.constData());
+        const auto length = Word(chunk, 2);
+        if (length > size - file.pos()) return {};
+        if (id != Machine && id != Floppy && id != IdleWd1770 && id != StoppedUefTape) {
+            if (!file.seek(file.pos() + length)) return {};
+            continue;
+        }
+        if (length > 2 * MAX_PATH + idleDiscDataSize + 22) return {};
+        const auto block = file.read(length);
+        if (block.size() != length) return {};
+        if (id == Machine) {
+            if (length < 5 || Byte(block, 0) >= MODEL_COUNT) return {};
+            preview.model = QString::fromLatin1(GetModelName(static_cast<Model>(Byte(block, 0))));
+        } else if (id == StoppedUefTape) {
+            if (length <= 10 || length >= 10 + MAX_PATH || Byte(block, 0) != 1) return {};
+            const auto name = block.mid(10);
+            if (name.contains('\0')) return {};
+            addMedia(QObject::tr("Tape"), name);
+        } else {
+            const bool wd = id == IdleWd1770;
+            qsizetype pos = wd ? 10 : 0;
+            if (wd && (length < 22 || Byte(block, 0) != 1)) return {};
+            for (int drive = 0; drive < 2; ++drive) {
+                if (wd) pos += 2; // Disc type and the legacy write-access flag.
+                if (block.size() - pos < 4) return {};
+                const auto bytes = Word(block, pos);
+                pos += 4;
+                if (bytes >= MAX_PATH || bytes > block.size() - pos) return {};
+                const auto name = block.mid(pos, bytes);
+                if (name.contains('\0')) return {};
+                addMedia(QObject::tr("Drive %1").arg(drive), name);
+                pos += bytes;
+            }
+            if (block.size() - pos != (wd ? 0 : idleDiscDataSize)) return {};
+        }
+    }
+    return preview;
+}
+
+} // namespace
+
+StatePreview PreviewMachineState(const QString& path)
+{
+    return ReadStatePreview(path);
 }
 
 // Return the standard host directory for Qt save states.
