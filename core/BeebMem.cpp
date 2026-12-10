@@ -50,6 +50,9 @@ Boston, MA  02110-1301, USA.
 #include "IC32Latch.h"
 #include "Ide.h"
 #include "Music5000.h"
+#ifndef _WIN32
+#include "JimRam.h"
+#endif
 #include "PALRom.h"
 #include "Sasi.h"
 #include "Scsi.h"
@@ -621,6 +624,14 @@ unsigned char BeebReadMem(int Address) {
 		if (IDEDriveEnabled) return IDERead(Address & 0x7);
 	}
 
+#ifndef _WIN32
+	// FRED and JIM accesses have already been charged their 1 MHz bus cycles.
+	if (JimRam::Enabled) {
+		if (Address == JimRam::PageRegister) return JimRam::Page;
+		if ((Address & 0xff00) == JimRam::Window) return JimRam::Byte(Address);
+	}
+#endif
+
 	// DB: M5000 will only return its fcff select register or
 	// Jim mapped registers if it has been selected by writing
 	// it's id value to fcff - other Jim devices should similarly
@@ -1139,6 +1150,19 @@ void BeebWriteMem(int Address, unsigned char Value)
 			return;
 		}
 	}
+
+#ifndef _WIN32
+	if (JimRam::Enabled) {
+		if (Address == JimRam::PageRegister) {
+			JimRam::Page = Value;
+			return;
+		}
+		if ((Address & 0xff00) == JimRam::Window) {
+			JimRam::Byte(Address) = Value;
+			return;
+		}
+	}
+#endif
 
 	Music5000Write(Address, Value);
 

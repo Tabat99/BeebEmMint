@@ -46,6 +46,9 @@ Boston, MA  02110-1301, USA.
 #endif
 #include "Model.h"
 #include "Music5000.h"
+#ifndef _WIN32
+#include "JimRam.h"
+#endif
 #include "Sound.h"
 #include "Teletext.h"
 #include "Scsi.h"
@@ -1308,6 +1311,9 @@ INLINE static int ZeroPgYAddrModeHandler_Address()
 
 void Init6502Core()
 {
+#ifndef _WIN32
+	JimRam::Reset();
+#endif
 	switch (MachineType)
 	{
 		case Model::Master128:

@@ -42,6 +42,10 @@ Offset  Description                 Access
 #include <stdlib.h>
 
 #include "Sasi.h"
+#ifndef _WIN32
+#include "JimRam.h"
+#include "Music5000.h"
+#endif
 #include "6502core.h"
 #ifdef _WIN32
 #include "BeebMem.h"
@@ -137,6 +141,11 @@ std::string SASISetFolder(const char* folder, bool hasScsiImages)
 		{
 			if (error || !std::filesystem::is_regular_file(status))
 				return "Cannot use Torch SASI image: " + path.string();
+			// Torch SASI's registers occupy part of the JIM data window.
+			if (JimRam::Enabled)
+				return "Disable the JIM RAM board before enabling Torch SASI.";
+			if (Music5000Enabled)
+				return "Disable Music 5000 before enabling Torch SASI.";
 			image = fopen(path.c_str(), "rb+");
 			if (!image) return "Cannot open Torch SASI image for reading and writing: " + path.string();
 		}
@@ -144,6 +153,11 @@ std::string SASISetFolder(const char* folder, bool hasScsiImages)
 	SASIClose();
 	SASIDisc[0] = image;
 	return {};
+}
+
+bool SASIHasImage()
+{
+	return SASIDisc[0] != nullptr;
 }
 
 bool SASIBusy()

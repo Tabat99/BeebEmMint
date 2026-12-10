@@ -28,6 +28,8 @@ Boston, MA  02110-1301, USA.
 #include <string>
 std::string SASISetFolder(const char* folder, bool hasScsiImages);
 bool SASIBusy();
+// Report whether a Torch SASI image is currently mounted.
+bool SASIHasImage();
 #endif
 
 void SASIReset();
