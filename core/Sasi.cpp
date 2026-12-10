@@ -142,7 +142,7 @@ std::string SASISetFolder(const char* folder, bool hasScsiImages)
 			if (error || !std::filesystem::is_regular_file(status))
 				return "Cannot use Torch SASI image: " + path.string();
 			// Torch SASI's registers occupy part of the JIM data window.
-			if (JimRam::Enabled)
+			if (JimRam::Active != JimRam::Card::None)
 				return "Disable the JIM RAM board before enabling Torch SASI.";
 			if (Music5000Enabled)
 				return "Disable Music 5000 before enabling Torch SASI.";

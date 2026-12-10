@@ -626,9 +626,9 @@ unsigned char BeebReadMem(int Address) {
 
 #ifndef _WIN32
 	// FRED and JIM accesses have already been charged their 1 MHz bus cycles.
-	if (JimRam::Enabled) {
-		if (Address == JimRam::PageRegister) return JimRam::Page;
-		if ((Address & 0xff00) == JimRam::Window) return JimRam::Byte(Address);
+	if (JimRam::Active != JimRam::Card::None) {
+		if (JimRam::IsPageRegister(Address)) return JimRam::ReadPageRegister(Address);
+		if ((Address & 0xff00) == JimRam::Window) return JimRam::Read(Address);
 	}
 #endif
 
@@ -1152,13 +1152,13 @@ void BeebWriteMem(int Address, unsigned char Value)
 	}
 
 #ifndef _WIN32
-	if (JimRam::Enabled) {
-		if (Address == JimRam::PageRegister) {
-			JimRam::Page = Value;
+	if (JimRam::Active != JimRam::Card::None) {
+		if (JimRam::IsPageRegister(Address)) {
+			JimRam::WritePageRegister(Address, Value);
 			return;
 		}
 		if ((Address & 0xff00) == JimRam::Window) {
-			JimRam::Byte(Address) = Value;
+			JimRam::Write(Address, Value);
 			return;
 		}
 	}
