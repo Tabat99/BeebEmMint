@@ -22,7 +22,9 @@ Usage: BeebEmMintQt [hardware options] [media-file | --drive0 disc | --run disc]
 
   --station <1-254>        Select a station from Econet.cfg and enable Econet
 
-  --jim-ram                Enable the 64 KB JIM RAM board for this launch
+  --jim-ram64k             Enable the 64 KB JIM RAM card for this launch
+  --jim-ram16m             Enable the 16 MB JIM RAM card for this launch
+  --jim-ram4g              Enable the 4 GB JIM RAM card for this launch
   --amx | --no-amx         Enable or disable the AMX mouse for this launch
 
   --bootskip               Hide startup video with --run until output or a short timeout
