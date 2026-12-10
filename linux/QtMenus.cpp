@@ -107,9 +107,15 @@ QtMenus::QtMenus(QMenuBar& bar)
                 reset->setObjectName(QStringLiteral("IDM_HARD_RESET_ON_ROM_CHANGE"));
                 commands.insert("IDM_HARD_RESET_ON_ROM_CHANGE", reset);
             } else if (action->objectName() == QStringLiteral("IDM_SOLIDISK_SWRAM_BOARD")) {
-                auto* jim = stack.back()->addAction(QObject::tr("JIM RAM Board (64 KB)"));
-                jim->setObjectName(QStringLiteral("IDM_JIM_RAM"));
-                commands.insert("IDM_JIM_RAM", jim);
+                auto* jim = stack.back()->addMenu(QObject::tr("JIM paged RAM card"));
+                for (const auto& option : {
+                    MenuEntry{MenuEntry::Command, "64KB  (paging register FCFF)", "IDM_JIM_RAM64K"},
+                    MenuEntry{MenuEntry::Command, "16MB (paging registers FCFE - FCFF)", "IDM_JIM_RAM16M"},
+                    MenuEntry{MenuEntry::Command, "4GB (paging registers FCFD - FCFF)", "IDM_JIM_RAM4G"}}) {
+                    auto* choice = jim->addAction(QObject::tr(option.label));
+                    choice->setObjectName(QString::fromLatin1(option.id));
+                    commands.insert(option.id, choice);
+                }
             } else if (action->objectName() == QStringLiteral("IDM_EDIT_COPY")) {
                 auto* copy = stack.back()->addAction(QObject::tr("Left-click-drag copy"));
                 copy->setObjectName(QStringLiteral("IDM_DRAG_COPY"));

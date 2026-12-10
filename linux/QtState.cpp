@@ -66,7 +66,7 @@ enum ChunkId {
     Identification = 0x046c, Floppy = 0x046e, Tube = 0x0470, ParasiteCpu = 0x0471,
     ParasiteRam = 0x0472, Adc = 0x0474, SidewaysRom = 0x0475, Music5000 = 0x0477, Z80Cpu = 0x0478, Master512Cpu = 0x047b, PalRom = 0x047c,
     StoppedUefTape = 0x04f0, // BeebEmMint extension chunks.
-    IdleWd1770 = 0x04f1, MasterCmos = 0x04f2, Z80Runtime = 0x04f3, Master512Boot = 0x04f4, AcornArmState = 0x04f5, SprowArmState = 0x04f6, JimRamState = 0x04f7,
+    IdleWd1770 = 0x04f1, MasterCmos = 0x04f2, Z80Runtime = 0x04f3, Master512Boot = 0x04f4, AcornArmState = 0x04f5, SprowArmState = 0x04f6, JimRamState = 0x04f7, ExtendedJimRamState = 0x04f8,
 };
 // Close the C file stream owned by the snapshot reader.
 struct CloseFile { void operator()(FILE* file) const { fclose(file); } };
@@ -80,6 +80,7 @@ struct Snapshot {
     bool wd = false;
     bool music5000 = false;
     QByteArray jimRam;
+    JimRam::Card jimCard = JimRam::Card::None;
     Idle1770State wd1770{};
     std::array<Idle1770Disc, 2> wdDiscs;
     QByteArray cmos;
@@ -195,9 +196,14 @@ void SaveIdleWd1770(FILE* file)
     }
 }
 
+constexpr int jimPageRecord = 4 + JimRam::PageSize;
+
 // Save device state and paths to persistent media. ZIP mounts have temporary paths.
+
 QString Serialize(QByteArray& bytes)
 {
+    if (JimRam::Pages.size() > static_cast<std::size_t>(maxStateSize / jimPageRecord))
+        return QObject::tr("The populated JIM RAM exceeds the save-state size limit.");
     const auto zipMessage = QObject::tr("Eject ZIP-backed media or mount an extracted image before saving a state.");
     for (int drive = 0; drive < 2; ++drive) {
         if (DiscInfo[drive].Loaded && IsZipMediaPath(QFile::decodeName(DiscInfo[drive].FileName)))
@@ -259,10 +265,24 @@ QString Serialize(QByteArray& bytes)
         WriteChunk(file, Via, SaveUserVIAUEF);
         WriteChunk(file, Sound, SaveSoundUEF);
         if (Music5000Enabled) WriteChunk(file, Music5000, SaveMusic5000UEF);
-        if (JimRam::Enabled) {
+        if (JimRam::Active == JimRam::Card::Ram64K) {
             WriteChunk(file, JimRamState, [](FILE* f) {
                 UEFWrite8(JimRam::Page, f);
-                UEFWriteBuf(JimRam::Memory.data(), JimRam::Memory.size(), f);
+                const JimRam::PageData zero{};
+                for (unsigned index = 0; index < 256; ++index) {
+                    const auto page = JimRam::Pages.find(index);
+                    const auto& data = page == JimRam::Pages.end() ? zero : page->second;
+                    UEFWriteBuf(data.data(), data.size(), f);
+                }
+            });
+        } else if (JimRam::Active != JimRam::Card::None) {
+            WriteChunk(file, ExtendedJimRamState, [](FILE* f) {
+                UEFWrite8(JimRam::RegisterCount(JimRam::Active), f);
+                UEFWrite32(JimRam::Page, f);
+                for (const auto& [index, page] : JimRam::Pages) {
+                    UEFWrite32(index, f);
+                    UEFWriteBuf(page.data(), page.size(), f);
+                }
             });
         }
         if (NativeFDC) WriteChunk(file, Floppy, Save8271UEF);
@@ -300,6 +320,8 @@ QString Serialize(QByteArray& bytes)
         }
         if (fclose(output.release())) throw UEFStateResult::WriteFailed;
         std::unique_ptr<char, decltype(&std::free)> buffer(data, std::free);
+        if (size > static_cast<std::size_t>(maxStateSize))
+            return QObject::tr("The machine state exceeds the save-state size limit.");
         bytes = QByteArray(buffer.get(), static_cast<qsizetype>(size));
         return {};
     } catch (UEFStateResult) {
@@ -493,9 +515,27 @@ QString Parse(const QString& path, const QByteArray& bytes, Snapshot& snapshot)
                 return invalid;
             break;
         case JimRamState:
-            if (length != JimRam::Capacity + 1) return invalid;
+            if (length != JimRam::LegacyCapacity + 1 || !snapshot.jimRam.isEmpty()) return invalid;
+            snapshot.jimCard = JimRam::Card::Ram64K;
             snapshot.jimRam = block;
-            break;
+            continue;
+        case ExtendedJimRamState: {
+            if (length < 5 || (length - 5) % jimPageRecord || !snapshot.jimRam.isEmpty())
+                return invalid;
+            const int registers = Byte(block, 0);
+            if (registers != 2 && registers != 3) return invalid;
+            const unsigned limit = 1u << (8 * registers);
+            if (Word(block, 1) >= limit) return invalid;
+            unsigned previous = 0;
+            for (qsizetype pos = 5; pos < block.size(); pos += jimPageRecord) {
+                const auto index = Word(block, pos);
+                if (index >= limit || (pos != 5 && index <= previous)) return invalid;
+                previous = index;
+            }
+            snapshot.jimCard = static_cast<JimRam::Card>(registers);
+            snapshot.jimRam = block;
+            continue;
+        }
         case Music5000: {
             constexpr int registerOffset = 2048 + 16 * 4;
             if (length != registerOffset + 13 || Byte(block, registerOffset) >= 16 ||
@@ -751,10 +791,22 @@ QString Apply(Snapshot& snapshot)
     if (audio) SoundInit();
     Music5000Reset();
     Music5000Enabled = snapshot.music5000;
-    JimRam::Enabled = !snapshot.jimRam.isEmpty();
-    if (JimRam::Enabled) {
+    JimRam::Select(JimRam::Card::None);
+    JimRam::Select(snapshot.jimCard);
+    if (snapshot.jimCard == JimRam::Card::Ram64K) {
         JimRam::Page = Byte(snapshot.jimRam, 0);
-        std::memcpy(JimRam::Memory.data(), snapshot.jimRam.constData() + 1, JimRam::Memory.size());
+        for (unsigned index = 0; index < 256; ++index) {
+            const auto* data = snapshot.jimRam.constData() + 1 + index * JimRam::PageSize;
+            if (std::any_of(data, data + JimRam::PageSize, [](char value) { return value != 0; }))
+                std::memcpy(JimRam::Pages[index].data(), data, JimRam::PageSize);
+        }
+    } else if (snapshot.jimCard != JimRam::Card::None) {
+        JimRam::Page = Word(snapshot.jimRam, 1);
+        for (qsizetype pos = 5; pos < snapshot.jimRam.size(); pos += jimPageRecord) {
+            const auto index = Word(snapshot.jimRam, pos);
+            std::memcpy(JimRam::Pages[index].data(), snapshot.jimRam.constData() + pos + 4,
+                        JimRam::PageSize);
+        }
     }
     if (Music5000Enabled) Music5000Init();
 

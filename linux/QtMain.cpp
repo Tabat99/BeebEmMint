@@ -1448,16 +1448,14 @@ public:
   }
 
   // Enable JIM RAM after saved hardware choices have been applied.
-  QString EnableLaunchJimRam() {
+  QString EnableLaunchJimRam(JimRam::Card card) {
     const auto conflict = JimDeviceConflict(true);
     if (!conflict.isEmpty())
       return conflict;
-    if (!JimRam::Enabled) {
-      // Keep the saved menu preference separate from a launch-only override.
-      jimRamLaunchPreference = jimRamAction->isChecked();
-      const QSignalBlocker blocker(jimRamAction);
-      JimRam::Enable(true);
-      jimRamAction->setChecked(true);
+    if (JimRam::Active != card) {
+      jimRamLaunchPreference = JimRam::Active;
+      JimRam::Select(card);
+      UpdateJimRamActions();
     }
     return {};
   }
@@ -3340,33 +3338,50 @@ private:
     QString device;
     if (ram && Music5000Enabled)
       device = tr("Music 5000");
-    else if (!ram && JimRam::Enabled)
-      device = tr("JIM RAM Board (64 KB)");
+    else if (!ram && JimRam::Active != JimRam::Card::None)
+      device = tr("JIM paged RAM card");
     else if (SASIHasImage())
       device = tr("Torch SASI");
     return device.isEmpty() ? QString() :
         tr("Disable %1 first. Both devices use the JIM address window.").arg(device);
   }
 
-  // Refuse overlapping JIM devices and restore the check mark if rejected.
-  void SetJimDevice(bool enabled, bool ram) {
-    auto *action = ram ? jimRamAction : music5000Action;
-    const auto conflict = enabled ? JimDeviceConflict(ram) : QString();
-    if (!conflict.isEmpty()) {
+  // Leave the active card available to uncheck while disabling the other choices.
+  void UpdateJimRamActions() {
+    for (std::size_t i = 0; i < jimRamActions.size(); ++i) {
+      auto *action = jimRamActions[i];
       const QSignalBlocker blocker(action);
-      action->setChecked(ram ? JimRam::Enabled : Music5000Enabled);
-      QMessageBox::warning(this, action->text(), conflict);
+      const bool selected = JimRam::Active == static_cast<JimRam::Card>(i + 1);
+      action->setChecked(selected);
+      action->setEnabled(selected || JimRam::Active == JimRam::Card::None);
+    }
+  }
+
+  // Refuse overlapping JIM devices before changing the selected card.
+  void SetJimCard(JimRam::Card card) {
+    const auto conflict = card != JimRam::Card::None ? JimDeviceConflict(true) : QString();
+    if (conflict.isEmpty()) {
+      jimRamLaunchPreference.reset();
+      JimRam::Select(card);
+    }
+    UpdateJimRamActions();
+    if (!conflict.isEmpty())
+      QMessageBox::warning(this, tr("JIM paged RAM card"), conflict);
+  }
+
+  // Keep the Music 5000 action in sync if its enable request is refused.
+  void SetMusic5000(bool enabled) {
+    const auto conflict = enabled ? JimDeviceConflict(false) : QString();
+    if (!conflict.isEmpty()) {
+      const QSignalBlocker blocker(music5000Action);
+      music5000Action->setChecked(Music5000Enabled);
+      QMessageBox::warning(this, music5000Action->text(), conflict);
       return;
     }
-    if (ram) {
-      jimRamLaunchPreference.reset();
-      JimRam::Enable(enabled);
-    } else {
-      Music5000Reset();
-      Music5000Enabled = enabled;
-      if (enabled)
-        Music5000Init();
-    }
+    Music5000Reset();
+    Music5000Enabled = enabled;
+    if (enabled)
+      Music5000Init();
   }
 
   // Register preference actions and load the saved application settings.
@@ -3452,11 +3467,16 @@ private:
     });
     // Restore these after their guarded actions are connected.
     music5000Action = Toggle(menus, "IDM_MUSIC5000", Music5000Enabled,
-                             [this](bool enabled) { SetJimDevice(enabled, false); });
-    jimRamAction = Toggle(menus, "IDM_JIM_RAM", JimRam::Enabled,
-                          [this](bool enabled) { SetJimDevice(enabled, true); });
+                             [this](bool enabled) { SetMusic5000(enabled); });
     savedOptions.emplace_back(QStringLiteral("sound/music5000"), music5000Action);
-    savedOptions.emplace_back(QStringLiteral("hardware/jimRam64k"), jimRamAction);
+    constexpr const char *jimIds[] = {"IDM_JIM_RAM64K", "IDM_JIM_RAM16M", "IDM_JIM_RAM4G"};
+    for (std::size_t i = 0; i < jimRamActions.size(); ++i) {
+      const auto card = static_cast<JimRam::Card>(i + 1);
+      jimRamActions[i] = Toggle(menus, jimIds[i], false, [this, card](bool enabled) {
+        SetJimCard(enabled ? card : JimRam::Card::None);
+      });
+    }
+    UpdateJimRamActions();
     option("IDM_FREEZEINACTIVE", "window/freezeInactive", false,
            [this](bool on) { freezeInactive = on; });
     option("IDM_HIDECURSOR", "window/hideCursor", false, [this](bool on) {
@@ -3523,6 +3543,10 @@ private:
           settings.value("serial/hardwareFlow", false).toBool();
       SerialSetHardwareFlowControl(serialHardwareFlow);
       RestoreMenuPreferences(settings);
+      const auto jim = settings.value("hardware/jimRamCard",
+          settings.value("hardware/jimRam64k", false).toBool() ? 1 : 0).toInt();
+      if (jim >= 1 && jim <= 3)
+        SetJimCard(static_cast<JimRam::Card>(jim));
     }
 
     if (preferencesEnabled) {
@@ -3626,9 +3650,9 @@ private:
     settings.setValue("edit/rightClickPasteConfirm",
                       rightClickConfirmAction->isChecked());
     for (const auto &[key, action] : savedOptions)
-      settings.setValue(key, action == jimRamAction
-                                 ? jimRamLaunchPreference.value_or(action->isChecked())
-                                 : action->isChecked());
+      settings.setValue(key, action->isChecked());
+    settings.setValue("hardware/jimRamCard",
+                      static_cast<int>(jimRamLaunchPreference.value_or(JimRam::Active)));
     for (const auto &[key, group] : savedChoices) {
       if (const auto *selected = group->checkedAction())
         settings.setValue(key, selected->objectName());
@@ -6537,9 +6561,8 @@ private:
         RefreshSpeech(false, true);
         StopHostSpeech();
         const QSignalBlocker musicBlocker(music5000Action);
-        const QSignalBlocker ramBlocker(jimRamAction);
         music5000Action->setChecked(Music5000Enabled);
-        jimRamAction->setChecked(JimRam::Enabled);
+        UpdateJimRamActions();
         tape.Refresh();
         UpdateTubeMenu();
         RefreshWritableRomActions();
@@ -6923,7 +6946,8 @@ private:
         tr("Second processor: %1").arg(tubes.value(static_cast<int>(TubeType), tr("Unknown"))),
         tr("Floppy controller: %1").arg(floppy),
         tr("Hard drive interface: %1").arg(hardDrive),
-        tr("JIM RAM: %1").arg(onOff(JimRam::Enabled)),
+        tr("JIM RAM: %1").arg(QStringList{tr("Off"), tr("64 KB"), tr("16 MB"), tr("4 GB")}
+                               .value(static_cast<int>(JimRam::Active))),
         tr("Music 5000: %1").arg(onOff(Music5000Enabled)),
         tr("Econet: %1").arg(onOff(EconetEnabled)),
         tr("AMX mouse: %1").arg(onOff(AMXMouseEnabled))};
@@ -7382,8 +7406,8 @@ private:
   QVariantList recentMedia;
   QAction *speechAction = nullptr;
   QAction *music5000Action = nullptr;
-  QAction *jimRamAction = nullptr;
-  std::optional<bool> jimRamLaunchPreference;
+  std::array<QAction *, 3> jimRamActions{};
+  std::optional<JimRam::Card> jimRamLaunchPreference;
   bool speechRequested = false;
   QAction *scsiAction = nullptr;
   QAction *ideAction = nullptr;
@@ -7796,10 +7820,10 @@ int main(int argc, char **argv) {
     return 1;
   MachineAudio audio;
   Window window(*host, options, baseRoms);
-  if (options.jimRam) {
-    const auto error = window.EnableLaunchJimRam();
+  if (options.jimRam != JimRam::Card::None) {
+    const auto error = window.EnableLaunchJimRam(options.jimRam);
     if (!error.isEmpty()) {
-      std::fprintf(stderr, "--jim-ram: %s\n", qPrintable(error));
+      std::fprintf(stderr, "JIM RAM: %s\n", qPrintable(error));
       return 1;
     }
   }

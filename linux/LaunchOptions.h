@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "KeySwap.h"
+#include "JimRam.h"
 #include "Model.h"
 #include "RomConfigFile.h"
 #include "Tube.h"
@@ -32,7 +33,7 @@ struct LaunchOptions {
     TubeDevice tube = TubeDevice::None;
     int station = 0;
     bool econet = false;
-    bool jimRam = false;
+    JimRam::Card jimRam = JimRam::Card::None;
     bool help = false;
     bool smoke = false;
     bool boot = false;
@@ -138,8 +139,10 @@ inline std::string ParseLaunchArguments(const std::vector<std::string_view>& arg
             options.smoke = true;
         } else if (argument == "--amx" || argument == "--no-amx") {
             options.amx = argument == "--amx";
-        } else if (argument == "--jim-ram") {
-            options.jimRam = true;
+        } else if (argument == "--jim-ram64k" || argument == "--jim-ram16m" ||
+                   argument == "--jim-ram4g") {
+            options.jimRam = argument == "--jim-ram64k" ? JimRam::Card::Ram64K :
+                             argument == "--jim-ram16m" ? JimRam::Card::Ram16M : JimRam::Card::Ram4G;
         } else if (argument == "--bootskip") {
             options.bootSkip = true;
         } else if (argument == "--keyswap") {
